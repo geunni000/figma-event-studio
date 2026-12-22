@@ -1,1 +1,0 @@
-# figma-event-studio
