@@ -1,9 +1,0 @@
-{
-  "name": "Figma Event Studio",
-  "short_name": "Event Studio",
-  "description": "피그마 기획서 링크로 AI 이벤트 기획전 HTML/CSS 페이지를 생성하고 피그마 웹/앱 캔버스로 바로 복사하는 툴",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#111216",
-  "theme_color": "#181a20"
-}
