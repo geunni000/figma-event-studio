@@ -1,13 +1,13 @@
-import { extractSceneGraph, buildFigmaSvg, renderSceneToPngBlob } from './figma-bridge.js';
+import { extractSceneGraph, buildFigmaSvg, renderSceneToPngBlob } from './figma-bridge.js?v=3';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
-} from './client-engine.js';
+} from './client-engine.js?v=3';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v1';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v2';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 
 const state = {
@@ -234,18 +234,25 @@ function updateGuideOverlay() {
 }
 
 function applyZoom() {
+  const zoomBox = $('canvasZoomBox');
   const scaler = $('canvasScaler');
   const iframe = $('previewIframe');
   const w = state.canvasWidth;
   const z = getEffectiveZoom();
+  const h = iframe.dataset.contentHeight ? Number(iframe.dataset.contentHeight) : 1200;
+
   iframe.style.width = `${w}px`;
+  iframe.style.height = `${h}px`;
+
   scaler.style.width = `${w}px`;
+  scaler.style.height = `${h}px`;
   scaler.style.transform = `scale(${z})`;
 
-  const h = iframe.dataset.contentHeight ? Number(iframe.dataset.contentHeight) : 1200;
-  scaler.style.height = `${h}px`;
-  // transform scale은 레이아웃 박스를 줄이지 않으므로 아래 여백 보정
-  scaler.style.marginBottom = `${Math.round(h * (z - 1))}px`;
+  if (zoomBox) {
+    zoomBox.style.width = `${Math.round(w * z)}px`;
+    zoomBox.style.height = `${Math.round(h * z)}px`;
+  }
+
   updateGuideOverlay();
 }
 
@@ -258,26 +265,29 @@ function renderHtmlInPreview(html) {
 
   const iframe = $('previewIframe');
   iframe.style.width = `${state.canvasWidth}px`;
+  iframe.style.height = '1200px';
 
   iframe.onload = () => {
-    try {
-      const doc = iframe.contentDocument;
-      const root = doc.querySelector('.ev-page') || doc.body;
-      const height = Math.max(root.scrollHeight, doc.documentElement.scrollHeight, 800);
-      iframe.style.height = `${height}px`;
-      iframe.dataset.contentHeight = String(height);
-      const specLabel =
-        state.canvasWidth >= 1000
-          ? state.contentWidth >= 1800
-            ? `PC 1920 × ${height}px (풀 사이즈)`
-            : `PC 1920 × ${height}px (콘텐츠 1180px 고정)`
-          : `모바일 ${state.canvasWidth} × ${height}px`;
-      $('canvasSizeInfo').textContent = specLabel;
-      applyZoom();
-      refreshFigmaScenePreview();
-    } catch (e) {
-      console.warn('Preview resize warning:', e);
-    }
+    requestAnimationFrame(() => {
+      try {
+        const doc = iframe.contentDocument;
+        const root = doc.querySelector('.ev-page') || doc.body;
+        const height = Math.max(root.scrollHeight, doc.documentElement.scrollHeight, 800);
+        iframe.style.height = `${height}px`;
+        iframe.dataset.contentHeight = String(height);
+        const specLabel =
+          state.canvasWidth >= 1000
+            ? state.contentWidth >= 1800
+              ? `PC 1920 × ${height}px (풀 사이즈)`
+              : `PC 1920 × ${height}px (콘텐츠 1180px 고정)`
+            : `모바일 ${state.canvasWidth} × ${height}px`;
+        $('canvasSizeInfo').textContent = specLabel;
+        applyZoom();
+        refreshFigmaScenePreview();
+      } catch (e) {
+        console.warn('Preview resize warning:', e);
+      }
+    });
   };
 
   iframe.srcdoc = html;

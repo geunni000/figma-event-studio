@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell">
@@ -227,17 +227,19 @@
           </div>
 
           <div id="canvasFrameWrapper" class="canvas-wrapper hidden">
-            <div id="canvasScaler" class="canvas-scaler">
-              <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
-                <div class="content-guide-box">
-                  <span class="content-guide-label">콘텐츠 고정 영역 1180px (전체 최대 1920px)</span>
+            <div id="canvasZoomBox" class="canvas-zoom-box">
+              <div id="canvasScaler" class="canvas-scaler">
+                <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
+                  <div class="content-guide-box">
+                    <span class="content-guide-label">콘텐츠 고정 영역 1180px (전체 최대 1920px)</span>
+                  </div>
                 </div>
+                <iframe
+                  id="previewIframe"
+                  title="생성된 이벤트 페이지 미리보기"
+                  sandbox="allow-same-origin allow-scripts"
+                ></iframe>
               </div>
-              <iframe
-                id="previewIframe"
-                title="생성된 이벤트 페이지 미리보기"
-                sandbox="allow-same-origin allow-scripts"
-              ></iframe>
             </div>
           </div>
         </div>
@@ -334,6 +336,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

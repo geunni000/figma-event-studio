@@ -632,13 +632,11 @@ html, body {
   background-image: radial-gradient(#262a36 1px, transparent 1px);
   background-size: 18px 18px;
   padding: 28px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: block;
 }
 
 .empty-state {
-  margin: auto;
+  margin: 60px auto;
   max-width: 480px;
   text-align: center;
   padding: 36px 28px;
@@ -667,18 +665,26 @@ html, body {
 }
 
 .canvas-wrapper {
-  display: flex;
-  justify-content: center;
   width: 100%;
+  min-height: 100%;
+  display: block;
+}
+
+.canvas-zoom-box {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #fff;
 }
 
 .canvas-scaler {
-  position: relative;
-  transform-origin: top center;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
   background: #fff;
 }
 
