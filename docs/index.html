@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <div class="app-shell">
@@ -120,23 +120,42 @@
           </div>
 
           <div class="field-group">
-            <label class="field-label">기획전 규격 (PC 2종 / 모바일)</label>
+            <label class="field-label">기획전 규격 (TDS V2.0 기본 가이드 반영)</label>
             <div class="segmented" id="widthSegment">
-              <button type="button" class="seg-btn active" data-width="1920" data-content-width="1180">PC 1920 (1180)</button>
-              <button type="button" class="seg-btn" data-width="1920" data-content-width="1920">PC 1920 (풀)</button>
-              <button type="button" class="seg-btn" data-width="720" data-content-width="720">모바일 720</button>
+              <button type="button" class="seg-btn active" data-mode="pc-full" data-width="1920" data-content-width="1180">1920 풀배경</button>
+              <button type="button" class="seg-btn" data-mode="pc-boxed" data-width="1920" data-content-width="1180">1180 박스형</button>
+              <button type="button" class="seg-btn" data-mode="mobile-720" data-width="720" data-content-width="720">모바일 720</button>
             </div>
             <p class="helper-text">
-              <strong>PC 1920 (1180)</strong>: 최대 1920px 풀폭 배경 · 콘텐츠 1180px 고정<br />
-              <strong>PC 1920 (풀)</strong>: 1920px 풀 사이즈 와이드 구성 (초과 시 배경색 대체)<br />
-              <strong>모바일 720</strong>: 모바일 기획전 720px 규격
+              <strong>1920 풀배경</strong>: 섹션별 배경 1920px 풀폭 + 1180px 안 좌우 60px(실콘텐츠 1060px)<br />
+              <strong>1180 박스형</strong>: 1180px 박스 고정(좌우 60px, 외부 배경색 대체)<br />
+              <strong>모바일 720</strong>: 720px 규격(좌우 여백 40px 고정, 실콘텐츠 640px)
             </p>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">TDS 공식 컴포넌트 자동 부착</label>
+            <div class="toggle-chip-row">
+              <label class="check-chip">
+                <input id="chkIncludeGnb" type="checkbox" checked />
+                <span>GNB + 기획전명</span>
+              </label>
+              <label class="check-chip">
+                <input id="chkIncludeNotice" type="checkbox" checked />
+                <span>유의사항 (꼭 확인하세요!)</span>
+              </label>
+              <label class="check-chip">
+                <input id="chkIncludeFooter" type="checkbox" checked />
+                <span>Footer</span>
+              </label>
+            </div>
           </div>
 
           <div class="field-group">
             <label class="field-label">비주얼 무드</label>
             <div class="chip-list" id="moodChips">
               <button type="button" class="chip active" data-mood="AI 자유 제안">✨ AI 자유 제안</button>
+              <button type="button" class="chip" data-mood="TDS 기본 가이드">TDS 기본 가이드</button>
               <button type="button" class="chip" data-mood="트렌디 에디토리얼">트렌디 에디토리얼</button>
               <button type="button" class="chip" data-mood="팝 & 키치">팝 &amp; 키치</button>
               <button type="button" class="chip" data-mood="럭셔리 다크">럭셔리 다크</button>
@@ -231,7 +250,7 @@
               <div id="canvasScaler" class="canvas-scaler">
                 <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
                   <div class="content-guide-box">
-                    <span class="content-guide-label">콘텐츠 고정 영역 1180px (전체 최대 1920px)</span>
+                    <span class="content-guide-label">TDS 콘텐츠 영역 1180px (좌우 여백 60px · 실콘텐츠 1060px)</span>
                   </div>
                 </div>
                 <iframe
@@ -336,6 +355,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=3"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>

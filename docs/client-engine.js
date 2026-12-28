@@ -119,9 +119,27 @@ export const CLIENT_SAMPLE_SPECS = [
 ];
 
 const THEMES = {
+  'TDS 기본 가이드': {
+    name: 'TDS 기본 가이드',
+    bg: '#FFFFFF',
+    altBg: '#F4F6FA',
+    surface: '#FFFFFF',
+    heroBg: 'linear-gradient(145deg, #0F005B 0%, #3617CE 58%, #5B3DF5 100%)',
+    heroText: '#FFFFFF',
+    accent: '#3617CE',
+    accentSoft: '#EFF6FF',
+    text: '#111111',
+    muted: '#5E5E5E',
+    border: '#E1E5EE',
+    badgeBg: '#FF404E',
+    badgeText: '#FFFFFF',
+    palette: ['#3617CE', '#FF404E', '#7F6BE1', '#EFF6FF', '#0F005B'],
+    rationale: 'T 다이렉트샵(TDS V2.0) 공식 컬러(TB #3617CE · TR #FF404E)와 Pretendard(-2% 자간), 1180/60px(실콘텐츠 1060px) 및 꼭 확인하세요! 유의사항 가이드를 기본으로 구성했습니다.',
+  },
   '트렌디 에디토리얼': {
     name: '트렌디 에디토리얼',
     bg: '#F8F6F2',
+    altBg: '#F0ECE4',
     surface: '#FFFFFF',
     heroBg: 'linear-gradient(155deg, #1E1B18 0%, #3A2E28 52%, #6B4F43 100%)',
     heroText: '#FAF7F2',
@@ -245,15 +263,16 @@ function stripTag(line) {
   return line.replace(/^\[(제목|소제목|기획자 메모|안내\/캡션)\]\s*/, '').trim();
 }
 
-export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, contentWidth = 1180, customPrompt = '' }) {
+export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, contentWidth = 1180, layoutMode = '', customPrompt = '' }) {
   const theme = pickTheme(`${specText} ${customPrompt}`, mood);
   const sections = parseSpecSections(specText);
   const isPop = theme.name === '팝 & 키치';
   const isDark = theme.name === '럭셔리 다크';
   const maxW = Number(canvasWidth) || 1920;
   const isDesktop = maxW >= 1000;
-  const innerW = isDesktop ? Number(contentWidth) || 1180 : maxW;
-  const isPcFull = isDesktop && innerW >= 1800;
+  const mode = layoutMode || (isDesktop ? 'pc-full' : 'mobile-720');
+  const isPcBoxed = isDesktop && mode === 'pc-boxed';
+  const innerW = isDesktop ? 1180 : maxW;
 
   const heroSec = sections[0] || { title: 'EVENT', items: [] };
   const heroHeading = stripTag(heroSec.items.find((l) => l.startsWith('[제목]')) || heroSec.items[0] || 'SPECIAL EVENT');
@@ -319,18 +338,19 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, co
   <title>${escapeHtml(heroHeading)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; background: ${theme.bg}; color: ${theme.text}; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+    body { font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; background: ${theme.bg}; color: ${theme.text}; line-height: 1.45; letter-spacing: -0.02em; -webkit-font-smoothing: antialiased; }
     .ev-page { width: 100%; max-width: ${maxW}px; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
-    .ev-inner { width: ${isDesktop ? (isPcFull ? '100%' : `${innerW}px`) : '100%'}; max-width: ${isPcFull ? '1920px' : '100%'}; margin: 0 auto; ${isPcFull ? 'padding: 0 72px;' : isDesktop ? '' : 'padding: 0 36px;'} }
-    .ev-hero { width: 100%; background: ${theme.heroBg}; color: ${theme.heroText}; padding: ${isPcFull ? '144px 0 132px' : isDesktop ? '112px 0 104px' : '80px 0 74px'}; text-align: center; }
-    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: ${isPcFull ? '17px' : isDesktop ? '15px' : '18px'}; font-weight: 800; letter-spacing: 0.06em; padding: ${isPcFull ? '11px 28px' : isDesktop ? '9px 22px' : '10px 24px'}; border-radius: 999px; margin-bottom: ${isDesktop ? '26px' : '28px'}; ${isPop ? 'border: 2px solid #151226;' : ''} }
-    .ev-hero-title { font-size: ${isPcFull ? '82px' : isDesktop ? '64px' : '50px'}; font-weight: 900; line-height: 1.12; letter-spacing: -0.03em; margin-bottom: ${isDesktop ? '22px' : '22px'}; word-break: keep-all; }
-    .ev-hero-sub { font-size: ${isPcFull ? '26px' : isDesktop ? '22px' : '24px'}; opacity: 0.88; max-width: ${isPcFull ? '1040px' : isDesktop ? '760px' : '600px'}; margin: 0 auto 30px; word-break: keep-all; }
+    .ev-boxed-wrap { width: ${isPcBoxed ? `${innerW}px` : '100%'}; max-width: 100%; margin: 0 auto; overflow: hidden; }
+    .ev-inner { width: ${isDesktop ? (isPcBoxed ? '100%' : `${innerW}px`) : '100%'}; max-width: 100%; margin: 0 auto; padding: ${isDesktop ? '0 60px' : '0 40px'}; }
+    .ev-hero { width: 100%; background: ${theme.heroBg}; color: ${theme.heroText}; padding: ${isDesktop ? '104px 0 96px' : '80px 0 74px'}; text-align: center; }
+    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: ${isDesktop ? '15px' : '18px'}; font-weight: 800; letter-spacing: 0.06em; padding: ${isDesktop ? '9px 22px' : '10px 24px'}; border-radius: 999px; margin-bottom: ${isDesktop ? '26px' : '28px'}; ${isPop ? 'border: 2px solid #151226;' : ''} }
+    .ev-hero-title { font-size: ${isDesktop ? '64px' : '50px'}; font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 20px; word-break: keep-all; }
+    .ev-hero-sub { font-size: ${isDesktop ? '22px' : '24px'}; opacity: 0.88; max-width: ${isDesktop ? '760px' : '600px'}; margin: 0 auto 28px; word-break: keep-all; }
     .ev-hero-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 36px; }
     .ev-hero-pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: ${theme.heroText}; font-size: ${isDesktop ? '15px' : '18px'}; font-weight: 600; padding: ${isDesktop ? '8px 18px' : '10px 20px'}; border-radius: 999px; }
     .ev-cta-btn { display: inline-block; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '20px' : '24px'}; font-weight: 800; padding: ${isDesktop ? '18px 44px' : '22px 48px'}; border-radius: ${isPop ? '16px' : '999px'}; text-decoration: none; ${isPop ? 'border: 2px solid #151226; box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 12px 28px rgba(0,0,0,0.18);'} }
-    .ev-section { width: 100%; padding: ${isDesktop ? '88px 0' : '68px 0'}; background: ${theme.bg}; }
-    .ev-section-alt { background: ${isDark ? '#13151B' : '#F2EFE9'}; }
+    .ev-section { width: 100%; padding: ${isDesktop ? '80px 0' : '72px 0'}; background: ${theme.bg}; }
+    .ev-section-alt { background: ${theme.altBg || (isDark ? '#13151B' : '#F2EFE9')}; }
     .ev-sec-head { text-align: center; margin-bottom: ${isDesktop ? '42px' : '38px'}; }
     .ev-eyebrow { display: inline-block; font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 800; letter-spacing: 0.14em; color: ${theme.accent}; background: ${theme.accentSoft}; padding: ${isDesktop ? '6px 14px' : '8px 18px'}; border-radius: 999px; margin-bottom: 12px; }
     .ev-sec-title { font-size: ${isDesktop ? '38px' : '36px'}; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
@@ -344,7 +364,7 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, co
     .ev-coupon-btn { font-size: ${isDesktop ? '13px' : '18px'}; font-weight: 800; color: ${theme.accent}; }
     .ev-product-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)'}; gap: ${isDesktop ? '22px' : '20px'}; }
     .ev-product-card { background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 20px; overflow: hidden; ${isPop ? 'box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 8px 24px rgba(15,23,42,0.05);'} }
-    .ev-product-thumb { height: ${isPcFull ? '320px' : isDesktop ? '250px' : '240px'}; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .ev-product-thumb { height: ${isDesktop ? '250px' : '240px'}; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
     .ev-product-badge { align-self: flex-start; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '12px' : '16px'}; font-weight: 800; padding: ${isDesktop ? '5px 12px' : '6px 14px'}; border-radius: 999px; }
     .ev-thumb-label { font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 700; letter-spacing: 0.08em; color: ${theme.muted}; text-align: center; margin-bottom: 68px; }
     .ev-product-body { padding: ${isDesktop ? '20px' : '22px'}; }
@@ -357,16 +377,17 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, co
     .ev-step-title { font-size: ${isDesktop ? '17px' : '22px'}; font-weight: 800; margin-bottom: 6px; }
     .ev-step-desc { font-size: ${isDesktop ? '14px' : '19px'}; color: ${theme.muted}; word-break: keep-all; }
     .ev-inline-cta-wrap { text-align: center; margin-top: 32px; }
-    .ev-notice { padding-top: 24px; padding-bottom: 72px; }
-    .ev-notice-box { background: ${isDark ? '#14161B' : '#ECEAE4'}; border-radius: 18px; padding: ${isDesktop ? '32px 36px' : '32px'}; }
-    .ev-notice-title { font-size: ${isDesktop ? '16px' : '21px'}; font-weight: 800; margin-bottom: 14px; }
-    .ev-notice-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-    .ev-notice-list li { font-size: ${isDesktop ? '14px' : '18px'}; color: ${theme.muted}; padding-left: 16px; position: relative; word-break: keep-all; }
-    .ev-notice-list li::before { content: "•"; position: absolute; left: 0; }
+    .ev-notice { padding: ${isDesktop ? '80px 0' : '72px 0'}; background: ${theme.bg}; }
+    .ev-notice-box { background: ${isDark ? '#14161B' : '#FFFFFF'}; border: 1px solid ${isDark ? '#2A2D36' : '#CCCCCC'}; border-radius: 4px; padding: ${isDesktop ? '52px 44px' : '44px 32px'}; }
+    .ev-notice-title { font-size: ${isDesktop ? '28px' : '30px'}; font-weight: 800; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 2px solid ${isDark ? '#F3F1ED' : '#000000'}; letter-spacing: -0.03em; }
+    .ev-notice-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+    .ev-notice-list li { font-size: ${isDesktop ? '16px' : '20px'}; color: ${isDark ? '#A8A59E' : '#5E5E5E'}; padding-left: 16px; position: relative; word-break: keep-all; line-height: 1.5; }
+    .ev-notice-list li::before { content: "-"; position: absolute; left: 0; }
   </style>
 </head>
 <body>
   <main class="ev-page">
+    <div class="ev-boxed-wrap">
     <header class="ev-hero" data-section="hero">
       <div class="ev-inner">
         <div class="ev-hero-badge">${escapeHtml(theme.name.toUpperCase())} · SPECIAL PROMOTION</div>
@@ -377,6 +398,7 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, co
       </div>
     </header>
 ${bodySectionsHtml}
+    </div>
   </main>
 </body>
 </html>`;
@@ -484,23 +506,27 @@ function extractJson(raw) {
   throw new Error('AI 응답 JSON 파싱에 실패했습니다.');
 }
 
-export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth = 1920, contentWidth = 1180, currentHtml, instruction }) {
+export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth = 1920, contentWidth = 1180, layoutMode = 'pc-full', currentHtml, instruction }) {
   if (provider === 'local' || !apiKey) {
-    return generateLocalClientPage({ specText, mood, canvasWidth, contentWidth, customPrompt: instruction || customPrompt });
+    return generateLocalClientPage({ specText, mood, canvasWidth, contentWidth, layoutMode, customPrompt: instruction || customPrompt });
   }
 
   const isPc = Number(canvasWidth) >= 1000;
-  const isPcFull = isPc && Number(contentWidth) >= 1800;
-  const layoutSpec = isPcFull
-    ? `PC 1920 풀 사이즈 규격: .ev-page는 width: 100%; max-width: 1920px; margin: 0 auto;(1920px 초과 영역은 body 배경색으로 대체), 내부 콘텐츠(.ev-inner)는 1180px로 제한하지 않고 width: 100%; max-width: 1920px; padding: 0 72px; 로 1920px 와이드 전체 폭을 활용`
+  const isPcBoxed = isPc && layoutMode === 'pc-boxed';
+  const layoutSpec = isPcBoxed
+    ? `PC 1180 박스형(TDS 가이드): 전체 .ev-page max-width: 1920px(외부 배경색 대체), 히어로·모든 섹션을 .ev-boxed-wrap { width: 1180px; margin: 0 auto; } 안에 구성하고 내부 좌우 여백 60px 고정(실콘텐츠 1060px), 상하 여백 60~80px 통일`
     : isPc
-    ? `PC 1920 + 1180 고정 규격: .ev-page는 width: 100%; max-width: 1920px; margin: 0 auto;(1920px 초과 영역은 body 배경색으로 대체), 각 섹션 배경은 1920px 풀폭, 모든 내부 콘텐츠는 반드시 .ev-inner { width: ${contentWidth}px; max-width: 100%; margin: 0 auto; } 안에 고정 정렬`
-    : `모바일 720 규격: .ev-page는 width: 100%; max-width: 720px; margin: 0 auto;(720px 모바일 기준 타이포·여백·2열 상품 카드)`;
+    ? `PC 1920 풀배경 + 콘텐츠 1180 고정(TDS 가이드): .ev-page max-width: 1920px(초과 시 body 배경색 대체), 배경을 통짜로 쓰지 말고 섹션마다 배경색/그라데이션 구분해 1920px 풀폭, 모든 실제 콘텐츠는 .ev-inner { width: 1180px; max-width: 100%; margin: 0 auto; padding: 0 60px; }(실콘텐츠 1060px, 상하 여백 80px 통일) 안에 고정`
+    : `모바일 720(TDS 가이드): .ev-page max-width: 720px, .ev-inner { padding: 0 40px; }(좌우 여백 40px 고정, 실콘텐츠 640px, 상하 여백 60~80px 통일)`;
 
-  const systemPrompt = `당신은 한국 최고 수준의 이벤트 기획전 아트디렉터 겸 퍼블리셔입니다.
+  const systemPrompt = `당신은 한국 최고 수준의 이벤트 기획전(T 다이렉트샵 TDS 등) 아트디렉터 겸 퍼블리셔입니다.
 반드시 순수 JSON 객체만 반환하세요:
 {"concept":{"title":"컨셉명","mood":"무드","rationale":"설명 2문장","palette":["#HEX1","#HEX2","#HEX3","#HEX4"]},"html":"<!DOCTYPE html>...</html>"}
-규칙: 외부 이미지 URL 금지(CSS 그라데이션·배지·이미지 슬롯 사용), ${layoutSpec}, data-section 속성 부여, word-break: keep-all 적용.`;
+[TDS V2.0 기본 참고 가이드 (컨셉에 따라 컬러/무드는 자유 변주)]
+- 서체: Pretendard (Bold/Medium/Regular 위주), 기본 letter-spacing: -0.02em, 명도 대비 4.6 이상 준수
+- 참고 브랜드 컬러: TB #3617CE, TR #FF404E, P60 #7F6BE1, Link #007EFF, Soft #EFF6FF (기획서 컨셉에 맞춰 자유롭게 새 컬러 제안 가능)
+- 참고: 상단 GNB·기획전명, 하단 "꼭 확인하세요!" 유의사항, Footer는 TDS 공식 컴포넌트로 자동 결합되므로 KV·혜택·쿠폰·상품 등 핵심 기획전 본문 디자인에 집중하세요.
+- 규칙: 외부 이미지 URL 금지(CSS 그라데이션·배지·이미지 슬롯 사용), ${layoutSpec}, data-section 속성 부여, word-break: keep-all 적용.`;
 
   const userPrompt = currentHtml
     ? `[수정 요청]: ${instruction}\n[${layoutSpec}]\n\n[기존 HTML]:\n${currentHtml}`

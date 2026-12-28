@@ -1,24 +1,30 @@
-import { extractSceneGraph, buildFigmaSvg, renderSceneToPngBlob } from './figma-bridge.js?v=3';
+import { extractSceneGraph, buildFigmaSvg, renderSceneToPngBlob } from './figma-bridge.js?v=6';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
-} from './client-engine.js?v=3';
+} from './client-engine.js?v=6';
+import { composeWithTdsComponents } from './tds-components.js?v=6';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v2';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v5';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 
 const state = {
   backendAvailable: false,
   samples: [],
   savedProjects: loadSavedProjects(),
+  layoutMode: 'pc-full',
   canvasWidth: 1920,
   contentWidth: 1180,
+  includeGnb: true,
+  includeNotice: true,
+  includeFooter: true,
   zoom: 'fit',
   showGuide: true,
   mood: 'AI 자유 제안',
+  rawBodyHtml: '',
   currentHtml: '',
   currentConcept: null,
   currentEngine: 'local',
@@ -52,8 +58,12 @@ function getCurrentProjectSnapshot() {
     title: state.currentTitle,
     figmaUrl: $('figmaUrlInput')?.value?.trim() || '',
     specText: $('specTextarea')?.value || '',
+    layoutMode: state.layoutMode,
     canvasWidth: state.canvasWidth,
     contentWidth: state.contentWidth,
+    includeGnb: state.includeGnb,
+    includeNotice: state.includeNotice,
+    includeFooter: state.includeFooter,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
@@ -82,18 +92,23 @@ function applyProjectSnapshot(snap, silent = false) {
   if (!snap) return;
   state.currentTitle = snap.title || 'AI Event Promotion';
   state.canvasWidth = Number(snap.canvasWidth) || 1920;
-  state.contentWidth = Number(snap.contentWidth) || (state.canvasWidth >= 1000 ? 1180 : 720);
+  state.layoutMode = snap.layoutMode || (state.canvasWidth >= 1000 ? 'pc-full' : 'mobile-720');
+  state.contentWidth = state.canvasWidth >= 1000 ? 1180 : 720;
+  state.includeGnb = snap.includeGnb !== undefined ? snap.includeGnb : true;
+  state.includeNotice = snap.includeNotice !== undefined ? snap.includeNotice : true;
+  state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
 
   $('figmaUrlInput').value = snap.figmaUrl || '';
   $('specTextarea').value = snap.specText || '';
   $('customPromptInput').value = snap.customPrompt || '';
+  if ($('chkIncludeGnb')) $('chkIncludeGnb').checked = state.includeGnb;
+  if ($('chkIncludeNotice')) $('chkIncludeNotice').checked = state.includeNotice;
+  if ($('chkIncludeFooter')) $('chkIncludeFooter').checked = state.includeFooter;
 
   document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => {
-    const matchW = Number(b.dataset.width) === state.canvasWidth;
-    const matchC = Number(b.dataset.contentWidth) === state.contentWidth;
-    b.classList.toggle('active', matchW && matchC);
+    b.classList.toggle('active', b.dataset.mode === state.layoutMode);
   });
   document.querySelectorAll('#moodChips .chip').forEach((c) => {
     c.classList.toggle('active', c.dataset.mood === state.mood);
@@ -134,9 +149,9 @@ function renderSavedProjectsList() {
     row.querySelector('.saved-item-title').textContent = proj.title || '이름 없는 기획전';
     row.querySelector('.saved-item-meta').textContent = `${
       proj.canvasWidth >= 1000
-        ? proj.contentWidth >= 1800
-          ? 'PC 1920 풀'
-          : 'PC 1920(1180)'
+        ? proj.layoutMode === 'pc-boxed'
+          ? 'PC 1180 박스'
+          : 'PC 1920 풀배경(1180)'
         : 'MO 720'
     } · ${proj.mood || 'AI'} · ${dt}`;
     row.querySelector('.saved-item-main').addEventListener('click', () => applyProjectSnapshot(proj));
@@ -223,13 +238,13 @@ function getEffectiveZoom() {
 function updateGuideOverlay() {
   const overlay = $('contentGuideOverlay');
   const btn = $('btnToggleGuide');
-  const isPc1180 = state.canvasWidth >= 1000 && state.contentWidth === 1180;
+  const isPc = state.canvasWidth >= 1000;
   if (btn) {
-    btn.classList.toggle('hidden', !isPc1180);
-    btn.classList.toggle('active-toggle', isPc1180 && state.showGuide);
+    btn.classList.toggle('hidden', !isPc);
+    btn.classList.toggle('active-toggle', isPc && state.showGuide);
   }
   if (overlay) {
-    overlay.classList.toggle('hidden', !(isPc1180 && state.showGuide));
+    overlay.classList.toggle('hidden', !(isPc && state.showGuide));
   }
 }
 
@@ -256,9 +271,23 @@ function applyZoom() {
   updateGuideOverlay();
 }
 
-function renderHtmlInPreview(html) {
-  state.currentHtml = html;
-  $('codeEditor').value = html;
+function renderHtmlInPreview(html, { skipCompose = false } = {}) {
+  const finalHtml = skipCompose
+    ? html
+    : composeWithTdsComponents(html, {
+        canvasWidth: state.canvasWidth,
+        specText: $('specTextarea')?.value || '',
+        eventTitle: state.currentTitle,
+        includeGnb: state.includeGnb,
+        includeNotice: state.includeNotice,
+        includeFooter: state.includeFooter,
+      });
+
+  if (!skipCompose) {
+    state.rawBodyHtml = html;
+  }
+  state.currentHtml = finalHtml;
+  $('codeEditor').value = finalHtml;
 
   $('emptyState').classList.add('hidden');
   $('canvasFrameWrapper').classList.remove('hidden');
@@ -271,15 +300,14 @@ function renderHtmlInPreview(html) {
     requestAnimationFrame(() => {
       try {
         const doc = iframe.contentDocument;
-        const root = doc.querySelector('.ev-page') || doc.body;
-        const height = Math.max(root.scrollHeight, doc.documentElement.scrollHeight, 800);
+        const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 800);
         iframe.style.height = `${height}px`;
         iframe.dataset.contentHeight = String(height);
         const specLabel =
           state.canvasWidth >= 1000
-            ? state.contentWidth >= 1800
-              ? `PC 1920 × ${height}px (풀 사이즈)`
-              : `PC 1920 × ${height}px (콘텐츠 1180px 고정)`
+            ? state.layoutMode === 'pc-boxed'
+              ? `PC 1180 박스형 (1920 × ${height}px · 콘텐츠 1180px)`
+              : `PC 1920 풀배경 (${state.canvasWidth} × ${height}px · 콘텐츠 1180px)`
             : `모바일 ${state.canvasWidth} × ${height}px`;
         $('canvasSizeInfo').textContent = specLabel;
         applyZoom();
@@ -290,7 +318,7 @@ function renderHtmlInPreview(html) {
     });
   };
 
-  iframe.srcdoc = html;
+  iframe.srcdoc = finalHtml;
   setExportEnabled(true);
   saveAutosave();
 }
@@ -432,6 +460,7 @@ async function generatePage() {
           customPrompt: $('customPromptInput').value.trim(),
           canvasWidth: state.canvasWidth,
           contentWidth: state.contentWidth,
+          layoutMode: state.layoutMode,
           previewImageUrl: state.previewImageUrl,
         }),
       });
@@ -447,6 +476,7 @@ async function generatePage() {
         customPrompt: $('customPromptInput').value.trim(),
         canvasWidth: state.canvasWidth,
         contentWidth: state.contentWidth,
+        layoutMode: state.layoutMode,
       });
     }
 
@@ -488,6 +518,7 @@ async function refinePage() {
           instruction,
           canvasWidth: state.canvasWidth,
           contentWidth: state.contentWidth,
+          layoutMode: state.layoutMode,
         }),
       });
       data = await res.json();
@@ -502,6 +533,7 @@ async function refinePage() {
         instruction,
         canvasWidth: state.canvasWidth,
         contentWidth: state.contentWidth,
+        layoutMode: state.layoutMode,
       });
     }
 
@@ -723,6 +755,7 @@ async function init() {
       mood: state.samples[0].mood,
       canvasWidth: state.canvasWidth,
       contentWidth: state.contentWidth,
+      layoutMode: state.layoutMode,
     });
     renderConceptBanner(initial.concept, 'local');
     renderHtmlInPreview(initial.html);
@@ -774,17 +807,31 @@ async function init() {
   });
 
   $('btnApplyCode').addEventListener('click', () => {
-    renderHtmlInPreview($('codeEditor').value);
+    renderHtmlInPreview($('codeEditor').value, { skipCompose: true });
     switchTab('preview');
     showToast('수정한 HTML/CSS가 캔버스에 반영되었습니다.');
   });
 
-  // Width segmented control (PC 1920/1180 <-> Mobile 720)
+  // TDS 공식 컴포넌트 부착 토글 (실시간 즉시 재조립)
+  const recomposeShell = () => {
+    state.includeGnb = $('chkIncludeGnb').checked;
+    state.includeNotice = $('chkIncludeNotice').checked;
+    state.includeFooter = $('chkIncludeFooter').checked;
+    if (state.rawBodyHtml || state.currentHtml) {
+      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+    }
+  };
+  $('chkIncludeGnb').addEventListener('change', recomposeShell);
+  $('chkIncludeNotice').addEventListener('change', recomposeShell);
+  $('chkIncludeFooter').addEventListener('change', recomposeShell);
+
+  // Width segmented control (PC 1920 풀배경 / PC 1180 박스형 / 모바일 720)
   $('widthSegment').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn');
     if (!btn) return;
     document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
+    state.layoutMode = btn.dataset.mode || 'pc-full';
     state.canvasWidth = Number(btn.dataset.width);
     state.contentWidth = Number(btn.dataset.contentWidth) || (state.canvasWidth >= 1000 ? 1180 : 720);
     if ($('specTextarea').value.trim()) {

@@ -263,7 +263,13 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
     throw new Error('렌더링된 이벤트 페이지가 아직 준비되지 않았습니다.');
   }
 
-  const rootEl = doc.querySelector('.ev-page') || doc.querySelector('main') || doc.body;
+  const evPage = doc.querySelector('.ev-page');
+  const hasExternalTdsShell =
+    evPage &&
+    Array.from(doc.body.children).some(
+      (c) => c !== evPage && /\btds-(pc|mo|notice)/.test(c.className || '')
+    );
+  const rootEl = hasExternalTdsShell ? doc.body : evPage || doc.querySelector('main') || doc.body;
   const rootRect = rootEl.getBoundingClientRect();
   const rootStyle = win.getComputedStyle(rootEl);
   const bodyStyle = win.getComputedStyle(doc.body);
