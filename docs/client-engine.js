@@ -245,13 +245,15 @@ function stripTag(line) {
   return line.replace(/^\[(제목|소제목|기획자 메모|안내\/캡션)\]\s*/, '').trim();
 }
 
-export function generateLocalClientPage({ specText, mood, canvasWidth = 750, customPrompt = '' }) {
+export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, contentWidth = 1180, customPrompt = '' }) {
   const theme = pickTheme(`${specText} ${customPrompt}`, mood);
   const sections = parseSpecSections(specText);
   const isPop = theme.name === '팝 & 키치';
   const isDark = theme.name === '럭셔리 다크';
-  const maxW = Number(canvasWidth) || 750;
+  const maxW = Number(canvasWidth) || 1920;
   const isDesktop = maxW >= 1000;
+  const innerW = isDesktop ? Number(contentWidth) || 1180 : maxW;
+  const isPcFull = isDesktop && innerW >= 1800;
 
   const heroSec = sections[0] || { title: 'EVENT', items: [] };
   const heroHeading = stripTag(heroSec.items.find((l) => l.startsWith('[제목]')) || heroSec.items[0] || 'SPECIAL EVENT');
@@ -270,10 +272,10 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 750, cus
       const lowerTitle = (sec.title + ' ' + secHeading).toLowerCase();
 
       if (lowerTitle.includes('유의') || lowerTitle.includes('확인') || lowerTitle.includes('안내')) {
-        return `<section class="ev-section ev-notice" data-section="notice-${idx}"><div class="ev-notice-box"><h3 class="ev-notice-title">${escapeHtml(secHeading)}</h3><ul class="ev-notice-list">${cleanItems.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div></section>`;
+        return `<section class="ev-section ev-notice" data-section="notice-${idx}"><div class="ev-inner"><div class="ev-notice-box"><h3 class="ev-notice-title">${escapeHtml(secHeading)}</h3><ul class="ev-notice-list">${cleanItems.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div></div></section>`;
       }
       if (lowerTitle.includes('쿠폰') || lowerTitle.includes('혜택') || lowerTitle.includes('특권')) {
-        return `<section class="ev-section" data-section="coupon-${idx}"><div class="ev-sec-head"><span class="ev-eyebrow">BENEFIT 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-coupon-grid">${cleanItems
+        return `<section class="ev-section" data-section="coupon-${idx}"><div class="ev-inner"><div class="ev-sec-head"><span class="ev-eyebrow">BENEFIT 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-coupon-grid">${cleanItems
           .map((item, cIdx) => {
             const parts = item.split(/[:：]/);
             const label = parts.length > 1 ? parts[0].trim() : `BENEFIT 0${cIdx + 1}`;
@@ -281,10 +283,10 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 750, cus
             const m = desc.match(/(\d+[%％]|\d{1,3}(?:,\d{3})+원|무료배송|100%)/);
             return `<div class="ev-coupon-card"><div class="ev-coupon-left"><span class="ev-coupon-tag">${escapeHtml(label)}</span><div class="ev-coupon-value">${escapeHtml(m ? m[1] : `SPECIAL ${cIdx + 1}`)}</div><p class="ev-coupon-desc">${escapeHtml(desc)}</p></div><div class="ev-coupon-right"><span class="ev-coupon-btn">다운받기</span></div></div>`;
           })
-          .join('')}</div></section>`;
+          .join('')}</div></div></section>`;
       }
       if (lowerTitle.includes('상품') || lowerTitle.includes('베스트') || lowerTitle.includes('라인업') || lowerTitle.includes('아카이브') || lowerTitle.includes('특가') || cleanItems.some((it) => it.includes('|'))) {
-        return `<section class="ev-section" data-section="products-${idx}"><div class="ev-sec-head"><span class="ev-eyebrow">CURATION 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-product-grid">${cleanItems
+        return `<section class="ev-section ev-section-alt" data-section="products-${idx}"><div class="ev-inner"><div class="ev-sec-head"><span class="ev-eyebrow">CURATION 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-product-grid">${cleanItems
           .map((item, pIdx) => {
             const segs = item.split('|').map((s) => s.trim());
             const rawName = (segs[0] || item).replace(/^(상품\d+|DAY\s*\d+[^:]*)\s*[:：]\s*/i, '').trim();
@@ -294,18 +296,18 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 750, cus
             const arrow = priceSeg.split(/->|→/).map((s) => s.trim());
             return `<article class="ev-product-card"><div class="ev-product-thumb"><span class="ev-product-badge">${escapeHtml(badgeText)}</span><div class="ev-thumb-label">IMAGE SLOT 0${pIdx + 1}</div></div><div class="ev-product-body"><h3 class="ev-product-name">${escapeHtml(rawName)}</h3>${arrow.length > 1 ? `<div class="ev-price-orig">${escapeHtml(arrow[0])}</div><div class="ev-price-sale">${escapeHtml(arrow[1])}</div>` : priceSeg ? `<div class="ev-price-sale">${escapeHtml(priceSeg)}</div>` : ''}</div></article>`;
           })
-          .join('')}</div></section>`;
+          .join('')}</div></div></section>`;
       }
       const secCta = cleanItems.find((l) => l.toLowerCase().startsWith('cta'));
       const normalItems = cleanItems.filter((l) => !l.toLowerCase().startsWith('cta'));
-      return `<section class="ev-section" data-section="info-${idx}"><div class="ev-sec-head"><span class="ev-eyebrow">EVENT 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-step-list">${normalItems
+      return `<section class="ev-section" data-section="info-${idx}"><div class="ev-inner"><div class="ev-sec-head"><span class="ev-eyebrow">EVENT 0${idx + 1}</span><h2 class="ev-sec-title">${escapeHtml(secHeading)}</h2></div><div class="ev-step-list">${normalItems
         .map((item, sIdx) => {
           const parts = item.split(/[:：]/);
           const title = parts.length > 1 ? parts[0].trim() : `POINT 0${sIdx + 1}`;
           const body = parts.length > 1 ? parts.slice(1).join(':').trim() : item;
           return `<div class="ev-step-card"><div class="ev-step-num">0${sIdx + 1}</div><div class="ev-step-content"><div class="ev-step-title">${escapeHtml(title)}</div><p class="ev-step-desc">${escapeHtml(body)}</p></div></div>`;
         })
-        .join('')}</div>${secCta ? `<div class="ev-inline-cta-wrap"><a class="ev-cta-btn" href="#event-action">${escapeHtml(secCta.replace(/^cta\s*[:：]\s*/i, ''))}</a></div>` : ''}</section>`;
+        .join('')}</div>${secCta ? `<div class="ev-inline-cta-wrap"><a class="ev-cta-btn" href="#event-action">${escapeHtml(secCta.replace(/^cta\s*[:：]\s*/i, ''))}</a></div>` : ''}</div></section>`;
     })
     .join('\n');
 
@@ -319,56 +321,60 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 750, cus
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; background: ${theme.bg}; color: ${theme.text}; line-height: 1.5; -webkit-font-smoothing: antialiased; }
     .ev-page { width: 100%; max-width: ${maxW}px; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
-    .ev-hero { background: ${theme.heroBg}; color: ${theme.heroText}; padding: ${isDesktop ? '88px 64px 80px' : '56px 28px 52px'}; text-align: center; }
-    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: ${isDesktop ? '14px' : '12px'}; font-weight: 800; letter-spacing: 0.06em; padding: 8px 18px; border-radius: 999px; margin-bottom: 22px; ${isPop ? 'border: 2px solid #151226;' : ''} }
-    .ev-hero-title { font-size: ${isDesktop ? '54px' : '34px'}; font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 16px; word-break: keep-all; }
-    .ev-hero-sub { font-size: ${isDesktop ? '20px' : '15px'}; opacity: 0.88; max-width: 560px; margin: 0 auto 24px; word-break: keep-all; }
-    .ev-hero-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 30px; }
-    .ev-hero-pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: ${theme.heroText}; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
-    .ev-cta-btn { display: inline-block; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '18px' : '16px'}; font-weight: 800; padding: 16px 36px; border-radius: ${isPop ? '14px' : '999px'}; text-decoration: none; ${isPop ? 'border: 2px solid #151226; box-shadow: 4px 4px 0 #151226;' : 'box-shadow: 0 10px 24px rgba(0,0,0,0.18);'} }
-    .ev-section { padding: ${isDesktop ? '64px 56px' : '44px 24px'}; }
-    .ev-sec-head { text-align: center; margin-bottom: 28px; }
-    .ev-eyebrow { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 0.14em; color: ${theme.accent}; background: ${theme.accentSoft}; padding: 5px 12px; border-radius: 999px; margin-bottom: 10px; }
-    .ev-sec-title { font-size: ${isDesktop ? '32px' : '24px'}; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
-    .ev-coupon-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: 14px; }
-    .ev-coupon-card { display: flex; align-items: stretch; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 18px; overflow: hidden; ${isPop ? 'box-shadow: 4px 4px 0 #151226;' : 'box-shadow: 0 6px 20px rgba(15,23,42,0.06);'} }
-    .ev-coupon-left { flex: 1; padding: 20px; }
-    .ev-coupon-tag { display: inline-block; font-size: 11px; font-weight: 700; color: ${theme.accent}; margin-bottom: 6px; }
-    .ev-coupon-value { font-size: 26px; font-weight: 900; color: ${theme.text}; margin-bottom: 6px; }
-    .ev-coupon-desc { font-size: 13px; color: ${theme.muted}; word-break: keep-all; }
-    .ev-coupon-right { width: 84px; background: ${theme.accentSoft}; border-left: 2px dashed ${theme.border}; display: flex; align-items: center; justify-content: center; padding: 12px; }
-    .ev-coupon-btn { font-size: 12px; font-weight: 800; color: ${theme.accent}; }
-    .ev-product-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)'}; gap: 16px; }
-    .ev-product-card { background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 18px; overflow: hidden; ${isPop ? 'box-shadow: 4px 4px 0 #151226;' : 'box-shadow: 0 6px 20px rgba(15,23,42,0.05);'} }
-    .ev-product-thumb { height: ${isDesktop ? '200px' : '150px'}; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; }
-    .ev-product-badge { align-self: flex-start; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
-    .ev-thumb-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: ${theme.muted}; text-align: center; margin-bottom: 42px; }
-    .ev-product-body { padding: 16px; }
-    .ev-product-name { font-size: 15px; font-weight: 700; margin-bottom: 8px; word-break: keep-all; line-height: 1.35; }
-    .ev-price-orig { font-size: 12px; color: ${theme.muted}; text-decoration: line-through; margin-bottom: 2px; }
-    .ev-price-sale { font-size: 15px; font-weight: 900; color: ${theme.accent}; }
-    .ev-step-list { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: 12px; }
-    .ev-step-card { display: flex; align-items: flex-start; gap: 14px; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 16px; padding: 18px; }
-    .ev-step-num { width: 34px; height: 34px; border-radius: 10px; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: 14px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .ev-step-title { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
-    .ev-step-desc { font-size: 13px; color: ${theme.muted}; word-break: keep-all; }
-    .ev-inline-cta-wrap { text-align: center; margin-top: 24px; }
-    .ev-notice { padding-top: 12px; padding-bottom: 56px; }
-    .ev-notice-box { background: ${isDark ? '#14161B' : '#ECEAE4'}; border-radius: 16px; padding: 24px; }
-    .ev-notice-title { font-size: 14px; font-weight: 800; margin-bottom: 12px; }
-    .ev-notice-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
-    .ev-notice-list li { font-size: 12px; color: ${theme.muted}; padding-left: 12px; position: relative; word-break: keep-all; }
+    .ev-inner { width: ${isDesktop ? (isPcFull ? '100%' : `${innerW}px`) : '100%'}; max-width: ${isPcFull ? '1920px' : '100%'}; margin: 0 auto; ${isPcFull ? 'padding: 0 72px;' : isDesktop ? '' : 'padding: 0 36px;'} }
+    .ev-hero { width: 100%; background: ${theme.heroBg}; color: ${theme.heroText}; padding: ${isPcFull ? '144px 0 132px' : isDesktop ? '112px 0 104px' : '80px 0 74px'}; text-align: center; }
+    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: ${isPcFull ? '17px' : isDesktop ? '15px' : '18px'}; font-weight: 800; letter-spacing: 0.06em; padding: ${isPcFull ? '11px 28px' : isDesktop ? '9px 22px' : '10px 24px'}; border-radius: 999px; margin-bottom: ${isDesktop ? '26px' : '28px'}; ${isPop ? 'border: 2px solid #151226;' : ''} }
+    .ev-hero-title { font-size: ${isPcFull ? '82px' : isDesktop ? '64px' : '50px'}; font-weight: 900; line-height: 1.12; letter-spacing: -0.03em; margin-bottom: ${isDesktop ? '22px' : '22px'}; word-break: keep-all; }
+    .ev-hero-sub { font-size: ${isPcFull ? '26px' : isDesktop ? '22px' : '24px'}; opacity: 0.88; max-width: ${isPcFull ? '1040px' : isDesktop ? '760px' : '600px'}; margin: 0 auto 30px; word-break: keep-all; }
+    .ev-hero-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 36px; }
+    .ev-hero-pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: ${theme.heroText}; font-size: ${isDesktop ? '15px' : '18px'}; font-weight: 600; padding: ${isDesktop ? '8px 18px' : '10px 20px'}; border-radius: 999px; }
+    .ev-cta-btn { display: inline-block; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '20px' : '24px'}; font-weight: 800; padding: ${isDesktop ? '18px 44px' : '22px 48px'}; border-radius: ${isPop ? '16px' : '999px'}; text-decoration: none; ${isPop ? 'border: 2px solid #151226; box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 12px 28px rgba(0,0,0,0.18);'} }
+    .ev-section { width: 100%; padding: ${isDesktop ? '88px 0' : '68px 0'}; background: ${theme.bg}; }
+    .ev-section-alt { background: ${isDark ? '#13151B' : '#F2EFE9'}; }
+    .ev-sec-head { text-align: center; margin-bottom: ${isDesktop ? '42px' : '38px'}; }
+    .ev-eyebrow { display: inline-block; font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 800; letter-spacing: 0.14em; color: ${theme.accent}; background: ${theme.accentSoft}; padding: ${isDesktop ? '6px 14px' : '8px 18px'}; border-radius: 999px; margin-bottom: 12px; }
+    .ev-sec-title { font-size: ${isDesktop ? '38px' : '36px'}; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
+    .ev-coupon-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: ${isDesktop ? '20px' : '18px'}; }
+    .ev-coupon-card { display: flex; align-items: stretch; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 20px; overflow: hidden; ${isPop ? 'box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 8px 24px rgba(15,23,42,0.06);'} }
+    .ev-coupon-left { flex: 1; padding: ${isDesktop ? '24px' : '28px'}; }
+    .ev-coupon-tag { display: inline-block; font-size: ${isDesktop ? '12px' : '16px'}; font-weight: 700; color: ${theme.accent}; margin-bottom: 8px; }
+    .ev-coupon-value { font-size: ${isDesktop ? '30px' : '38px'}; font-weight: 900; color: ${theme.text}; margin-bottom: 8px; }
+    .ev-coupon-desc { font-size: ${isDesktop ? '14px' : '19px'}; color: ${theme.muted}; word-break: keep-all; }
+    .ev-coupon-right { width: ${isDesktop ? '94px' : '132px'}; background: ${theme.accentSoft}; border-left: 2px dashed ${theme.border}; display: flex; align-items: center; justify-content: center; padding: 14px; }
+    .ev-coupon-btn { font-size: ${isDesktop ? '13px' : '18px'}; font-weight: 800; color: ${theme.accent}; }
+    .ev-product-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)'}; gap: ${isDesktop ? '22px' : '20px'}; }
+    .ev-product-card { background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 20px; overflow: hidden; ${isPop ? 'box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 8px 24px rgba(15,23,42,0.05);'} }
+    .ev-product-thumb { height: ${isPcFull ? '320px' : isDesktop ? '250px' : '240px'}; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .ev-product-badge { align-self: flex-start; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '12px' : '16px'}; font-weight: 800; padding: ${isDesktop ? '5px 12px' : '6px 14px'}; border-radius: 999px; }
+    .ev-thumb-label { font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 700; letter-spacing: 0.08em; color: ${theme.muted}; text-align: center; margin-bottom: 68px; }
+    .ev-product-body { padding: ${isDesktop ? '20px' : '22px'}; }
+    .ev-product-name { font-size: ${isDesktop ? '17px' : '22px'}; font-weight: 700; margin-bottom: 10px; word-break: keep-all; line-height: 1.38; }
+    .ev-price-orig { font-size: ${isDesktop ? '13px' : '17px'}; color: ${theme.muted}; text-decoration: line-through; margin-bottom: 4px; }
+    .ev-price-sale { font-size: ${isDesktop ? '18px' : '23px'}; font-weight: 900; color: ${theme.accent}; }
+    .ev-step-list { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: ${isDesktop ? '20px' : '16px'}; }
+    .ev-step-card { display: flex; align-items: flex-start; gap: 16px; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 18px; padding: ${isDesktop ? '24px' : '26px'}; }
+    .ev-step-num { width: ${isDesktop ? '40px' : '48px'}; height: ${isDesktop ? '40px' : '48px'}; border-radius: 12px; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '16px' : '20px'}; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ev-step-title { font-size: ${isDesktop ? '17px' : '22px'}; font-weight: 800; margin-bottom: 6px; }
+    .ev-step-desc { font-size: ${isDesktop ? '14px' : '19px'}; color: ${theme.muted}; word-break: keep-all; }
+    .ev-inline-cta-wrap { text-align: center; margin-top: 32px; }
+    .ev-notice { padding-top: 24px; padding-bottom: 72px; }
+    .ev-notice-box { background: ${isDark ? '#14161B' : '#ECEAE4'}; border-radius: 18px; padding: ${isDesktop ? '32px 36px' : '32px'}; }
+    .ev-notice-title { font-size: ${isDesktop ? '16px' : '21px'}; font-weight: 800; margin-bottom: 14px; }
+    .ev-notice-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .ev-notice-list li { font-size: ${isDesktop ? '14px' : '18px'}; color: ${theme.muted}; padding-left: 16px; position: relative; word-break: keep-all; }
     .ev-notice-list li::before { content: "•"; position: absolute; left: 0; }
   </style>
 </head>
 <body>
   <main class="ev-page">
     <header class="ev-hero" data-section="hero">
-      <div class="ev-hero-badge">${escapeHtml(theme.name.toUpperCase())} · SPECIAL PROMOTION</div>
-      <h1 class="ev-hero-title">${escapeHtml(heroHeading)}</h1>
-      <p class="ev-hero-sub">${escapeHtml(heroSub)}</p>
-      ${heroMeta.length ? `<div class="ev-hero-meta">${heroMeta.slice(0, 3).map((m) => `<span class="ev-hero-pill">${escapeHtml(m)}</span>`).join('')}</div>` : ''}
-      <a class="ev-cta-btn" href="#event-cta">${escapeHtml(heroCta)}</a>
+      <div class="ev-inner">
+        <div class="ev-hero-badge">${escapeHtml(theme.name.toUpperCase())} · SPECIAL PROMOTION</div>
+        <h1 class="ev-hero-title">${escapeHtml(heroHeading)}</h1>
+        <p class="ev-hero-sub">${escapeHtml(heroSub)}</p>
+        ${heroMeta.length ? `<div class="ev-hero-meta">${heroMeta.slice(0, 3).map((m) => `<span class="ev-hero-pill">${escapeHtml(m)}</span>`).join('')}</div>` : ''}
+        <a class="ev-cta-btn" href="#event-cta">${escapeHtml(heroCta)}</a>
+      </div>
     </header>
 ${bodySectionsHtml}
   </main>
@@ -478,19 +484,27 @@ function extractJson(raw) {
   throw new Error('AI 응답 JSON 파싱에 실패했습니다.');
 }
 
-export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth, currentHtml, instruction }) {
+export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth = 1920, contentWidth = 1180, currentHtml, instruction }) {
   if (provider === 'local' || !apiKey) {
-    return generateLocalClientPage({ specText, mood, canvasWidth, customPrompt: instruction || customPrompt });
+    return generateLocalClientPage({ specText, mood, canvasWidth, contentWidth, customPrompt: instruction || customPrompt });
   }
+
+  const isPc = Number(canvasWidth) >= 1000;
+  const isPcFull = isPc && Number(contentWidth) >= 1800;
+  const layoutSpec = isPcFull
+    ? `PC 1920 풀 사이즈 규격: .ev-page는 width: 100%; max-width: 1920px; margin: 0 auto;(1920px 초과 영역은 body 배경색으로 대체), 내부 콘텐츠(.ev-inner)는 1180px로 제한하지 않고 width: 100%; max-width: 1920px; padding: 0 72px; 로 1920px 와이드 전체 폭을 활용`
+    : isPc
+    ? `PC 1920 + 1180 고정 규격: .ev-page는 width: 100%; max-width: 1920px; margin: 0 auto;(1920px 초과 영역은 body 배경색으로 대체), 각 섹션 배경은 1920px 풀폭, 모든 내부 콘텐츠는 반드시 .ev-inner { width: ${contentWidth}px; max-width: 100%; margin: 0 auto; } 안에 고정 정렬`
+    : `모바일 720 규격: .ev-page는 width: 100%; max-width: 720px; margin: 0 auto;(720px 모바일 기준 타이포·여백·2열 상품 카드)`;
 
   const systemPrompt = `당신은 한국 최고 수준의 이벤트 기획전 아트디렉터 겸 퍼블리셔입니다.
 반드시 순수 JSON 객체만 반환하세요:
 {"concept":{"title":"컨셉명","mood":"무드","rationale":"설명 2문장","palette":["#HEX1","#HEX2","#HEX3","#HEX4"]},"html":"<!DOCTYPE html>...</html>"}
-규칙: 외부 이미지 URL 금지(CSS 그라데이션·배지·이미지 슬롯 사용), 최대 너비 ${canvasWidth}px 중앙 정렬(.ev-page), data-section 속성 부여, word-break: keep-all 적용.`;
+규칙: 외부 이미지 URL 금지(CSS 그라데이션·배지·이미지 슬롯 사용), ${layoutSpec}, data-section 속성 부여, word-break: keep-all 적용.`;
 
   const userPrompt = currentHtml
-    ? `[수정 요청]: ${instruction}\n\n[기존 HTML]:\n${currentHtml}`
-    : `[캔버스 너비]: ${canvasWidth}px\n[무드]: ${mood}\n[추가 요청]: ${customPrompt || '없음'}\n\n[기획서]\n${specText}`;
+    ? `[수정 요청]: ${instruction}\n[${layoutSpec}]\n\n[기존 HTML]:\n${currentHtml}`
+    : `[레이아웃 규격]: ${layoutSpec}\n[무드]: ${mood}\n[추가 요청]: ${customPrompt || '없음'}\n\n[기획서]\n${specText}`;
 
   let text = '';
   if (provider === 'gemini') {

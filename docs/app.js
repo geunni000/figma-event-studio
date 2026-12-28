@@ -14,8 +14,10 @@ const state = {
   backendAvailable: false,
   samples: [],
   savedProjects: loadSavedProjects(),
-  canvasWidth: 750,
-  zoom: 0.8,
+  canvasWidth: 1920,
+  contentWidth: 1180,
+  zoom: 'fit',
+  showGuide: true,
   mood: 'AI 자유 제안',
   currentHtml: '',
   currentConcept: null,
@@ -51,6 +53,7 @@ function getCurrentProjectSnapshot() {
     figmaUrl: $('figmaUrlInput')?.value?.trim() || '',
     specText: $('specTextarea')?.value || '',
     canvasWidth: state.canvasWidth,
+    contentWidth: state.contentWidth,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
@@ -78,7 +81,8 @@ function loadAutosave() {
 function applyProjectSnapshot(snap, silent = false) {
   if (!snap) return;
   state.currentTitle = snap.title || 'AI Event Promotion';
-  state.canvasWidth = Number(snap.canvasWidth) || 750;
+  state.canvasWidth = Number(snap.canvasWidth) || 1920;
+  state.contentWidth = Number(snap.contentWidth) || (state.canvasWidth >= 1000 ? 1180 : 720);
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
 
@@ -87,7 +91,9 @@ function applyProjectSnapshot(snap, silent = false) {
   $('customPromptInput').value = snap.customPrompt || '';
 
   document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => {
-    b.classList.toggle('active', Number(b.dataset.width) === state.canvasWidth);
+    const matchW = Number(b.dataset.width) === state.canvasWidth;
+    const matchC = Number(b.dataset.contentWidth) === state.contentWidth;
+    b.classList.toggle('active', matchW && matchC);
   });
   document.querySelectorAll('#moodChips .chip').forEach((c) => {
     c.classList.toggle('active', c.dataset.mood === state.mood);
@@ -126,7 +132,13 @@ function renderSavedProjectsList() {
       <button type="button" class="saved-item-del" title="삭제">&times;</button>
     `;
     row.querySelector('.saved-item-title').textContent = proj.title || '이름 없는 기획전';
-    row.querySelector('.saved-item-meta').textContent = `${proj.canvasWidth || 750}px · ${proj.mood || 'AI'} · ${dt}`;
+    row.querySelector('.saved-item-meta').textContent = `${
+      proj.canvasWidth >= 1000
+        ? proj.contentWidth >= 1800
+          ? 'PC 1920 풀'
+          : 'PC 1920(1180)'
+        : 'MO 720'
+    } · ${proj.mood || 'AI'} · ${dt}`;
     row.querySelector('.saved-item-main').addEventListener('click', () => applyProjectSnapshot(proj));
     row.querySelector('.saved-item-del').addEventListener('click', () => {
       state.savedProjects.splice(idx, 1);
@@ -199,18 +211,42 @@ function setExportEnabled(enabled) {
   $('btnRefine').disabled = !enabled;
 }
 
+function getEffectiveZoom() {
+  if (state.zoom === 'fit') {
+    const stageEl = $('tabPreview');
+    const availableW = Math.max(320, (stageEl?.clientWidth || window.innerWidth - 420) - 56);
+    return Math.min(1, Math.max(0.25, availableW / state.canvasWidth));
+  }
+  return Number(state.zoom) || 0.6;
+}
+
+function updateGuideOverlay() {
+  const overlay = $('contentGuideOverlay');
+  const btn = $('btnToggleGuide');
+  const isPc1180 = state.canvasWidth >= 1000 && state.contentWidth === 1180;
+  if (btn) {
+    btn.classList.toggle('hidden', !isPc1180);
+    btn.classList.toggle('active-toggle', isPc1180 && state.showGuide);
+  }
+  if (overlay) {
+    overlay.classList.toggle('hidden', !(isPc1180 && state.showGuide));
+  }
+}
+
 function applyZoom() {
   const scaler = $('canvasScaler');
   const iframe = $('previewIframe');
   const w = state.canvasWidth;
+  const z = getEffectiveZoom();
   iframe.style.width = `${w}px`;
   scaler.style.width = `${w}px`;
-  scaler.style.transform = `scale(${state.zoom})`;
+  scaler.style.transform = `scale(${z})`;
 
   const h = iframe.dataset.contentHeight ? Number(iframe.dataset.contentHeight) : 1200;
   scaler.style.height = `${h}px`;
   // transform scale은 레이아웃 박스를 줄이지 않으므로 아래 여백 보정
-  scaler.style.marginBottom = `${Math.round(h * (state.zoom - 1))}px`;
+  scaler.style.marginBottom = `${Math.round(h * (z - 1))}px`;
+  updateGuideOverlay();
 }
 
 function renderHtmlInPreview(html) {
@@ -230,7 +266,13 @@ function renderHtmlInPreview(html) {
       const height = Math.max(root.scrollHeight, doc.documentElement.scrollHeight, 800);
       iframe.style.height = `${height}px`;
       iframe.dataset.contentHeight = String(height);
-      $('canvasSizeInfo').textContent = `${state.canvasWidth} × ${height}px`;
+      const specLabel =
+        state.canvasWidth >= 1000
+          ? state.contentWidth >= 1800
+            ? `PC 1920 × ${height}px (풀 사이즈)`
+            : `PC 1920 × ${height}px (콘텐츠 1180px 고정)`
+          : `모바일 ${state.canvasWidth} × ${height}px`;
+      $('canvasSizeInfo').textContent = specLabel;
       applyZoom();
       refreshFigmaScenePreview();
     } catch (e) {
@@ -379,6 +421,7 @@ async function generatePage() {
           mood: state.mood,
           customPrompt: $('customPromptInput').value.trim(),
           canvasWidth: state.canvasWidth,
+          contentWidth: state.contentWidth,
           previewImageUrl: state.previewImageUrl,
         }),
       });
@@ -393,6 +436,7 @@ async function generatePage() {
         mood: state.mood,
         customPrompt: $('customPromptInput').value.trim(),
         canvasWidth: state.canvasWidth,
+        contentWidth: state.contentWidth,
       });
     }
 
@@ -433,6 +477,7 @@ async function refinePage() {
           specText: $('specTextarea').value.trim(),
           instruction,
           canvasWidth: state.canvasWidth,
+          contentWidth: state.contentWidth,
         }),
       });
       data = await res.json();
@@ -446,6 +491,7 @@ async function refinePage() {
         specText: $('specTextarea').value.trim(),
         instruction,
         canvasWidth: state.canvasWidth,
+        contentWidth: state.contentWidth,
       });
     }
 
@@ -656,9 +702,9 @@ async function init() {
   updateEngineStatusUi();
   renderSavedProjectsList();
 
-  // 이전 자동저장 작업이 있으면 바로 복원, 없으면 대표 샘플 기획서를 렌더링
+  // 이전 자동저장 작업이 있으면 복원 (단, 구 규격 375/750/1200인 경우 새 기본 PC 1920으로 전환)
   const autosaved = loadAutosave();
-  if (autosaved && autosaved.html) {
+  if (autosaved && autosaved.html && (autosaved.canvasWidth === 1920 || autosaved.canvasWidth === 720)) {
     applyProjectSnapshot(autosaved, true);
   } else if (state.samples[0]) {
     applySample(state.samples[0], false);
@@ -666,6 +712,7 @@ async function init() {
       specText: state.samples[0].specText,
       mood: state.samples[0].mood,
       canvasWidth: state.canvasWidth,
+      contentWidth: state.contentWidth,
     });
     renderConceptBanner(initial.concept, 'local');
     renderHtmlInPreview(initial.html);
@@ -722,15 +769,29 @@ async function init() {
     showToast('수정한 HTML/CSS가 캔버스에 반영되었습니다.');
   });
 
-  // Width segmented control
+  // Width segmented control (PC 1920/1180 <-> Mobile 720)
   $('widthSegment').addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn');
     if (!btn) return;
     document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.canvasWidth = Number(btn.dataset.width);
-    if (state.currentHtml) {
+    state.contentWidth = Number(btn.dataset.contentWidth) || (state.canvasWidth >= 1000 ? 1180 : 720);
+    if ($('specTextarea').value.trim()) {
+      generatePage();
+    } else if (state.currentHtml) {
       renderHtmlInPreview(state.currentHtml);
+    }
+  });
+
+  $('btnToggleGuide').addEventListener('click', () => {
+    state.showGuide = !state.showGuide;
+    updateGuideOverlay();
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.zoom === 'fit' && state.currentHtml) {
+      applyZoom();
     }
   });
 
@@ -754,7 +815,7 @@ async function init() {
     if (!btn) return;
     document.querySelectorAll('.zoom-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    state.zoom = Number(btn.dataset.zoom);
+    state.zoom = btn.dataset.zoom === 'fit' ? 'fit' : Number(btn.dataset.zoom);
     applyZoom();
   });
 

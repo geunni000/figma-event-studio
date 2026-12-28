@@ -120,12 +120,17 @@
           </div>
 
           <div class="field-group">
-            <label class="field-label">화면 너비 (캔버스 폭)</label>
+            <label class="field-label">기획전 규격 (PC 2종 / 모바일)</label>
             <div class="segmented" id="widthSegment">
-              <button type="button" class="seg-btn" data-width="375">모바일 375</button>
-              <button type="button" class="seg-btn active" data-width="750">기획전 750</button>
-              <button type="button" class="seg-btn" data-width="1200">데스크톱 1200</button>
+              <button type="button" class="seg-btn active" data-width="1920" data-content-width="1180">PC 1920 (1180)</button>
+              <button type="button" class="seg-btn" data-width="1920" data-content-width="1920">PC 1920 (풀)</button>
+              <button type="button" class="seg-btn" data-width="720" data-content-width="720">모바일 720</button>
             </div>
+            <p class="helper-text">
+              <strong>PC 1920 (1180)</strong>: 최대 1920px 풀폭 배경 · 콘텐츠 1180px 고정<br />
+              <strong>PC 1920 (풀)</strong>: 1920px 풀 사이즈 와이드 구성 (초과 시 배경색 대체)<br />
+              <strong>모바일 720</strong>: 모바일 기획전 720px 규격
+            </p>
           </div>
 
           <div class="field-group">
@@ -184,9 +189,13 @@
 
           <div class="stage-controls">
             <span id="canvasSizeInfo" class="size-badge">대기 중</span>
+            <button type="button" id="btnToggleGuide" class="btn btn-ghost btn-xs active-toggle" title="PC 1920px 캔버스 위에 1180px 콘텐츠 안전 영역 가이드선을 표시합니다.">
+              1180 가이드선
+            </button>
             <div class="zoom-group" id="zoomGroup">
-              <button type="button" class="zoom-btn" data-zoom="0.6">60%</button>
-              <button type="button" class="zoom-btn active" data-zoom="0.8">80%</button>
+              <button type="button" class="zoom-btn active" data-zoom="fit">맞춤</button>
+              <button type="button" class="zoom-btn" data-zoom="0.5">50%</button>
+              <button type="button" class="zoom-btn" data-zoom="0.75">75%</button>
               <button type="button" class="zoom-btn" data-zoom="1">100%</button>
             </div>
           </div>
@@ -219,6 +228,11 @@
 
           <div id="canvasFrameWrapper" class="canvas-wrapper hidden">
             <div id="canvasScaler" class="canvas-scaler">
+              <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
+                <div class="content-guide-box">
+                  <span class="content-guide-label">콘텐츠 고정 영역 1180px (전체 최대 1920px)</span>
+                </div>
+              </div>
               <iframe
                 id="previewIframe"
                 title="생성된 이벤트 페이지 미리보기"

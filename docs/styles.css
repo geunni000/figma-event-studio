@@ -462,6 +462,16 @@ html, body {
   gap: 3px;
 }
 
+.segmented-2 {
+  grid-template-columns: 1.35fr 0.65fr;
+}
+
+.active-toggle {
+  border-color: rgba(139, 92, 246, 0.7) !important;
+  background: rgba(139, 92, 246, 0.16) !important;
+  color: #ddd6fe !important;
+}
+
 .seg-btn {
   border: none;
   background: transparent;
@@ -663,12 +673,44 @@ html, body {
 }
 
 .canvas-scaler {
+  position: relative;
   transform-origin: top center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #fff;
+}
+
+.content-guide-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+}
+
+.content-guide-box {
+  width: 1180px;
+  height: 100%;
+  border-left: 2px dashed rgba(139, 92, 246, 0.75);
+  border-right: 2px dashed rgba(139, 92, 246, 0.75);
+  position: relative;
+}
+
+.content-guide-label {
+  position: sticky;
+  top: 12px;
+  display: inline-block;
+  margin-left: 12px;
+  background: rgba(17, 18, 22, 0.85);
+  color: #ddd6fe;
+  border: 1px solid rgba(139, 92, 246, 0.65);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
 }
 
 #previewIframe {
