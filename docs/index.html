@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div class="app-shell">
@@ -363,8 +363,14 @@
         </div>
 
         <div class="field-group" id="modelFieldGroup">
-          <label class="field-label" for="settingModel">모델명 (비워두면 기본 최신 모델 사용)</label>
-          <input id="settingModel" type="text" class="input" placeholder="예: gemini-2.5-flash" />
+          <label class="field-label" for="settingModel">모델명 (비워두면 최고 퀄리티 기본 모델 자동 적용)</label>
+          <input id="settingModel" type="text" class="input" list="modelSuggestions" placeholder="기본값: gemini-2.5-pro (빠른 생성은 gemini-2.5-flash)" />
+          <datalist id="modelSuggestions">
+            <option value="gemini-2.5-pro">Gemini 2.5 Pro (최고 퀄리티 추천)</option>
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash (빠른 생성 · 무료 한도 넉넉)</option>
+            <option value="gpt-4.1">OpenAI GPT-4.1</option>
+            <option value="claude-sonnet-4-20250514">Anthropic Claude Sonnet 4</option>
+          </datalist>
         </div>
 
         <div class="field-group" id="apiKeyFieldGroup">
@@ -385,6 +391,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

@@ -3,17 +3,17 @@ import {
   buildFigmaSvg,
   buildCombinedPcMoFigmaSvg,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=7';
+} from './figma-bridge.js?v=8';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
-} from './client-engine.js?v=7';
-import { composeWithTdsComponents } from './tds-components.js?v=7';
+} from './client-engine.js?v=8';
+import { composeWithTdsComponents } from './tds-components.js?v=8';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v6';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v7';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 
 const state = {
@@ -587,6 +587,7 @@ async function generatePage() {
         contentWidth: 1180,
         layoutMode: state.layoutMode,
         priority: state.priority,
+        previewImageUrl: state.previewImageUrl,
       });
     }
 
@@ -646,6 +647,7 @@ async function refinePage() {
         contentWidth: 1180,
         layoutMode: state.layoutMode,
         priority: state.priority,
+        previewImageUrl: state.previewImageUrl,
       });
     }
 

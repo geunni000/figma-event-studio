@@ -544,6 +544,15 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
             )}</text>`
           );
         }
+      } else if (n.kind === 'SVG' && n.svgMarkup) {
+        // 인라인 SVG 일러스트(KV 그래픽, 제품 목업 등)도 피그마 편집 가능 벡터로 보존
+        const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
+          const cleaned = attrs
+            .replace(/\b(?:x|y|width|height)\s*=\s*["'][^"']*["']/gi, '')
+            .trim();
+          return `<svg x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" ${cleaned}>`;
+        });
+        body.push(`      <g id="${escapeXml(n.name)}">${cleanInnerSvg}</g>`);
       }
     }
 
