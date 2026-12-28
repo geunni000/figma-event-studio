@@ -429,14 +429,14 @@ function gradientAngleToCoords(deg) {
 /**
  * Figma에 바로 Cmd+V 붙여넣기 가능한 클린 네이티브 SVG 생성
  */
-export function buildFigmaSvg(scene) {
+function buildSceneInnerSvg(scene, idPrefix = '') {
   const defs = [];
   const body = [];
   let gradCounter = 0;
   let shadowCounter = 0;
 
   body.push(
-    `  <rect id="Canvas_Background" x="0" y="0" width="${scene.width}" height="${scene.height}" fill="${scene.background.hex}" fill-opacity="${scene.background.a}" />`
+    `    <rect id="${idPrefix}Canvas_Background" x="0" y="0" width="${scene.width}" height="${scene.height}" fill="${scene.background.hex}" fill-opacity="${scene.background.a}" />`
   );
 
   // 섹션별 <g> 그룹화
@@ -448,7 +448,7 @@ export function buildFigmaSvg(scene) {
   }
 
   for (const [groupName, nodes] of groups.entries()) {
-    body.push(`  <g id="${escapeXml(groupName)}">`);
+    body.push(`    <g id="${escapeXml(idPrefix + groupName)}">`);
 
     for (const n of nodes) {
       if (n.kind === 'RECT') {
@@ -456,7 +456,7 @@ export function buildFigmaSvg(scene) {
         let fillOpacityAttr = '';
 
         if (n.gradient) {
-          const gid = `grad_${++gradCounter}`;
+          const gid = `${idPrefix}grad_${++gradCounter}`;
           const coords = gradientAngleToCoords(n.gradient.angleDeg);
           const stopsXml = n.gradient.stops
             .map(
@@ -482,7 +482,7 @@ export function buildFigmaSvg(scene) {
 
         let filterAttr = '';
         if (n.shadow) {
-          const fid = `shadow_${++shadowCounter}`;
+          const fid = `${idPrefix}shadow_${++shadowCounter}`;
           defs.push(
             `    <filter id="${fid}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="${n.shadow.offsetX}" dy="${n.shadow.offsetY}" stdDeviation="${Math.max(
               0,
@@ -496,7 +496,7 @@ export function buildFigmaSvg(scene) {
         const opAttr = n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
 
         body.push(
-          `    <rect id="${escapeXml(n.name)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
+          `      <rect id="${escapeXml(n.name)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
         );
 
         // 비균일 보더(예: 쿠폰 절취선 border-left: 2px dashed)는 <line>으로 표현
@@ -522,7 +522,7 @@ export function buildFigmaSvg(scene) {
               y2 = n.y + n.height;
             }
             body.push(
-              `    <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s.color.hex}" stroke-width="${s.width}"${
+              `      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s.color.hex}" stroke-width="${s.width}"${
                 s.dashed ? ' stroke-dasharray="6 4"' : ''
               } />`
             );
@@ -537,7 +537,7 @@ export function buildFigmaSvg(scene) {
         for (const line of n.lines) {
           const baselineY = Math.round((line.y + n.fontSize * 0.86) * 10) / 10;
           body.push(
-            `    <text x="${Math.round(line.x * 10) / 10}" y="${baselineY}" fill="${n.color.hex}"${
+            `      <text x="${Math.round(line.x * 10) / 10}" y="${baselineY}" fill="${n.color.hex}"${
               n.color.a < 0.999 ? ` fill-opacity="${n.color.a}"` : ''
             } font-family="${fontFamily}" font-size="${n.fontSize}" font-weight="${n.fontWeight}"${lsAttr}${decoAttr}${opAttr}>${escapeXml(
               line.text
@@ -547,15 +547,44 @@ export function buildFigmaSvg(scene) {
       }
     }
 
-    body.push('  </g>');
+    body.push('    </g>');
   }
 
+  return { defs, body };
+}
+
+export function buildFigmaSvg(scene) {
+  const { defs, body } = buildSceneInnerSvg(scene, '');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">
   <defs>
 ${defs.join('\n')}
   </defs>
 ${body.join('\n')}
+</svg>`;
+}
+
+/**
+ * PC(1920)와 MO(720) 두 프레임을 나란히 묶어 한 번의 Cmd+V로 Figma에 동시 생성
+ */
+export function buildCombinedPcMoFigmaSvg(pcScene, moScene, gap = 120) {
+  const pcPart = buildSceneInnerSvg(pcScene, 'pc_');
+  const moPart = buildSceneInnerSvg(moScene, 'mo_');
+  const totalW = pcScene.width + gap + moScene.width;
+  const totalH = Math.max(pcScene.height, moScene.height);
+  const moOffsetX = pcScene.width + gap;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">
+  <defs>
+${[...pcPart.defs, ...moPart.defs].join('\n')}
+  </defs>
+  <g id="PC_1920">
+${pcPart.body.join('\n')}
+  </g>
+  <g id="MO_720" transform="translate(${moOffsetX}, 0)">
+${moPart.body.join('\n')}
+  </g>
 </svg>`;
 }
 

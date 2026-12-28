@@ -263,16 +263,13 @@ function stripTag(line) {
   return line.replace(/^\[(제목|소제목|기획자 메모|안내\/캡션)\]\s*/, '').trim();
 }
 
-export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, contentWidth = 1180, layoutMode = '', customPrompt = '' }) {
+export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, contentWidth = 1180, layoutMode = 'pc-full', priority = 'pc', customPrompt = '' }) {
   const theme = pickTheme(`${specText} ${customPrompt}`, mood);
   const sections = parseSpecSections(specText);
   const isPop = theme.name === '팝 & 키치';
   const isDark = theme.name === '럭셔리 다크';
-  const maxW = Number(canvasWidth) || 1920;
-  const isDesktop = maxW >= 1000;
-  const mode = layoutMode || (isDesktop ? 'pc-full' : 'mobile-720');
-  const isPcBoxed = isDesktop && mode === 'pc-boxed';
-  const innerW = isDesktop ? 1180 : maxW;
+  const isPcBoxed = layoutMode === 'pc-boxed';
+  const innerW = 1180;
 
   const heroSec = sections[0] || { title: 'EVENT', items: [] };
   const heroHeading = stripTag(heroSec.items.find((l) => l.startsWith('[제목]')) || heroSec.items[0] || 'SPECIAL EVENT');
@@ -339,50 +336,89 @@ export function generateLocalClientPage({ specText, mood, canvasWidth = 1920, co
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; background: ${theme.bg}; color: ${theme.text}; line-height: 1.45; letter-spacing: -0.02em; -webkit-font-smoothing: antialiased; }
-    .ev-page { width: 100%; max-width: ${maxW}px; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
+    .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
     .ev-boxed-wrap { width: ${isPcBoxed ? `${innerW}px` : '100%'}; max-width: 100%; margin: 0 auto; overflow: hidden; }
-    .ev-inner { width: ${isDesktop ? (isPcBoxed ? '100%' : `${innerW}px`) : '100%'}; max-width: 100%; margin: 0 auto; padding: ${isDesktop ? '0 60px' : '0 40px'}; }
-    .ev-hero { width: 100%; background: ${theme.heroBg}; color: ${theme.heroText}; padding: ${isDesktop ? '104px 0 96px' : '80px 0 74px'}; text-align: center; }
-    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: ${isDesktop ? '15px' : '18px'}; font-weight: 800; letter-spacing: 0.06em; padding: ${isDesktop ? '9px 22px' : '10px 24px'}; border-radius: 999px; margin-bottom: ${isDesktop ? '26px' : '28px'}; ${isPop ? 'border: 2px solid #151226;' : ''} }
-    .ev-hero-title { font-size: ${isDesktop ? '64px' : '50px'}; font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 20px; word-break: keep-all; }
-    .ev-hero-sub { font-size: ${isDesktop ? '22px' : '24px'}; opacity: 0.88; max-width: ${isDesktop ? '760px' : '600px'}; margin: 0 auto 28px; word-break: keep-all; }
+    .ev-inner { width: ${isPcBoxed ? '100%' : `${innerW}px`}; max-width: 100%; margin: 0 auto; padding: 0 60px; }
+    .ev-hero { width: 100%; background: ${theme.heroBg}; color: ${theme.heroText}; padding: 104px 0 96px; text-align: center; }
+    .ev-hero-badge { display: inline-block; background: ${theme.badgeBg}; color: ${theme.badgeText}; font-size: 15px; font-weight: 800; letter-spacing: 0.06em; padding: 9px 22px; border-radius: 999px; margin-bottom: 26px; ${isPop ? 'border: 2px solid #151226;' : ''} }
+    .ev-hero-title { font-size: 64px; font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; margin-bottom: 20px; word-break: keep-all; }
+    .ev-hero-sub { font-size: 22px; opacity: 0.88; max-width: 760px; margin: 0 auto 28px; word-break: keep-all; }
     .ev-hero-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 36px; }
-    .ev-hero-pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: ${theme.heroText}; font-size: ${isDesktop ? '15px' : '18px'}; font-weight: 600; padding: ${isDesktop ? '8px 18px' : '10px 20px'}; border-radius: 999px; }
-    .ev-cta-btn { display: inline-block; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '20px' : '24px'}; font-weight: 800; padding: ${isDesktop ? '18px 44px' : '22px 48px'}; border-radius: ${isPop ? '16px' : '999px'}; text-decoration: none; ${isPop ? 'border: 2px solid #151226; box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 12px 28px rgba(0,0,0,0.18);'} }
-    .ev-section { width: 100%; padding: ${isDesktop ? '80px 0' : '72px 0'}; background: ${theme.bg}; }
+    .ev-hero-pill { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.24); color: ${theme.heroText}; font-size: 15px; font-weight: 600; padding: 8px 18px; border-radius: 999px; }
+    .ev-cta-btn { display: inline-block; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: 20px; font-weight: 800; padding: 18px 44px; border-radius: ${isPop ? '16px' : '999px'}; text-decoration: none; ${isPop ? 'border: 2px solid #151226; box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 12px 28px rgba(0,0,0,0.18);'} }
+    .ev-section { width: 100%; padding: 80px 0; background: ${theme.bg}; }
     .ev-section-alt { background: ${theme.altBg || (isDark ? '#13151B' : '#F2EFE9')}; }
-    .ev-sec-head { text-align: center; margin-bottom: ${isDesktop ? '42px' : '38px'}; }
-    .ev-eyebrow { display: inline-block; font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 800; letter-spacing: 0.14em; color: ${theme.accent}; background: ${theme.accentSoft}; padding: ${isDesktop ? '6px 14px' : '8px 18px'}; border-radius: 999px; margin-bottom: 12px; }
-    .ev-sec-title { font-size: ${isDesktop ? '38px' : '36px'}; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
-    .ev-coupon-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: ${isDesktop ? '20px' : '18px'}; }
+    .ev-sec-head { text-align: center; margin-bottom: 42px; }
+    .ev-eyebrow { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: 0.14em; color: ${theme.accent}; background: ${theme.accentSoft}; padding: 6px 14px; border-radius: 999px; margin-bottom: 12px; }
+    .ev-sec-title { font-size: 38px; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
+    .ev-coupon-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
     .ev-coupon-card { display: flex; align-items: stretch; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 20px; overflow: hidden; ${isPop ? 'box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 8px 24px rgba(15,23,42,0.06);'} }
-    .ev-coupon-left { flex: 1; padding: ${isDesktop ? '24px' : '28px'}; }
-    .ev-coupon-tag { display: inline-block; font-size: ${isDesktop ? '12px' : '16px'}; font-weight: 700; color: ${theme.accent}; margin-bottom: 8px; }
-    .ev-coupon-value { font-size: ${isDesktop ? '30px' : '38px'}; font-weight: 900; color: ${theme.text}; margin-bottom: 8px; }
-    .ev-coupon-desc { font-size: ${isDesktop ? '14px' : '19px'}; color: ${theme.muted}; word-break: keep-all; }
-    .ev-coupon-right { width: ${isDesktop ? '94px' : '132px'}; background: ${theme.accentSoft}; border-left: 2px dashed ${theme.border}; display: flex; align-items: center; justify-content: center; padding: 14px; }
-    .ev-coupon-btn { font-size: ${isDesktop ? '13px' : '18px'}; font-weight: 800; color: ${theme.accent}; }
-    .ev-product-grid { display: grid; grid-template-columns: ${isDesktop ? 'repeat(4, 1fr)' : 'repeat(2, 1fr)'}; gap: ${isDesktop ? '22px' : '20px'}; }
+    .ev-coupon-left { flex: 1; padding: 24px; }
+    .ev-coupon-tag { display: inline-block; font-size: 12px; font-weight: 700; color: ${theme.accent}; margin-bottom: 8px; }
+    .ev-coupon-value { font-size: 30px; font-weight: 900; color: ${theme.text}; margin-bottom: 8px; }
+    .ev-coupon-desc { font-size: 14px; color: ${theme.muted}; word-break: keep-all; }
+    .ev-coupon-right { width: 94px; background: ${theme.accentSoft}; border-left: 2px dashed ${theme.border}; display: flex; align-items: center; justify-content: center; padding: 14px; }
+    .ev-coupon-btn { font-size: 13px; font-weight: 800; color: ${theme.accent}; }
+    .ev-product-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
     .ev-product-card { background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 20px; overflow: hidden; ${isPop ? 'box-shadow: 5px 5px 0 #151226;' : 'box-shadow: 0 8px 24px rgba(15,23,42,0.05);'} }
-    .ev-product-thumb { height: ${isDesktop ? '250px' : '240px'}; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
-    .ev-product-badge { align-self: flex-start; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '12px' : '16px'}; font-weight: 800; padding: ${isDesktop ? '5px 12px' : '6px 14px'}; border-radius: 999px; }
-    .ev-thumb-label { font-size: ${isDesktop ? '13px' : '16px'}; font-weight: 700; letter-spacing: 0.08em; color: ${theme.muted}; text-align: center; margin-bottom: 68px; }
-    .ev-product-body { padding: ${isDesktop ? '20px' : '22px'}; }
-    .ev-product-name { font-size: ${isDesktop ? '17px' : '22px'}; font-weight: 700; margin-bottom: 10px; word-break: keep-all; line-height: 1.38; }
-    .ev-price-orig { font-size: ${isDesktop ? '13px' : '17px'}; color: ${theme.muted}; text-decoration: line-through; margin-bottom: 4px; }
-    .ev-price-sale { font-size: ${isDesktop ? '18px' : '23px'}; font-weight: 900; color: ${theme.accent}; }
-    .ev-step-list { display: grid; grid-template-columns: ${isDesktop ? 'repeat(3, 1fr)' : '1fr'}; gap: ${isDesktop ? '20px' : '16px'}; }
-    .ev-step-card { display: flex; align-items: flex-start; gap: 16px; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 18px; padding: ${isDesktop ? '24px' : '26px'}; }
-    .ev-step-num { width: ${isDesktop ? '40px' : '48px'}; height: ${isDesktop ? '40px' : '48px'}; border-radius: 12px; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: ${isDesktop ? '16px' : '20px'}; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .ev-step-title { font-size: ${isDesktop ? '17px' : '22px'}; font-weight: 800; margin-bottom: 6px; }
-    .ev-step-desc { font-size: ${isDesktop ? '14px' : '19px'}; color: ${theme.muted}; word-break: keep-all; }
+    .ev-product-thumb { height: 250px; background: ${isDark ? 'linear-gradient(135deg, #232630 0%, #171920 100%)' : 'linear-gradient(135deg, #F1EFEA 0%, #E3DFD7 100%)'}; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+    .ev-product-badge { align-self: flex-start; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: 12px; font-weight: 800; padding: 5px 12px; border-radius: 999px; }
+    .ev-thumb-label { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: ${theme.muted}; text-align: center; margin-bottom: 68px; }
+    .ev-product-body { padding: 20px; }
+    .ev-product-name { font-size: 17px; font-weight: 700; margin-bottom: 10px; word-break: keep-all; line-height: 1.38; }
+    .ev-price-orig { font-size: 13px; color: ${theme.muted}; text-decoration: line-through; margin-bottom: 4px; }
+    .ev-price-sale { font-size: 18px; font-weight: 900; color: ${theme.accent}; }
+    .ev-step-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .ev-step-card { display: flex; align-items: flex-start; gap: 16px; background: ${theme.surface}; border: ${isPop ? '2px' : '1px'} solid ${theme.border}; border-radius: 18px; padding: 24px; }
+    .ev-step-num { width: 40px; height: 40px; border-radius: 12px; background: ${theme.accent}; color: ${isDark ? '#11100E' : '#FFFFFF'}; font-size: 16px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ev-step-title { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .ev-step-desc { font-size: 14px; color: ${theme.muted}; word-break: keep-all; }
     .ev-inline-cta-wrap { text-align: center; margin-top: 32px; }
-    .ev-notice { padding: ${isDesktop ? '80px 0' : '72px 0'}; background: ${theme.bg}; }
-    .ev-notice-box { background: ${isDark ? '#14161B' : '#FFFFFF'}; border: 1px solid ${isDark ? '#2A2D36' : '#CCCCCC'}; border-radius: 4px; padding: ${isDesktop ? '52px 44px' : '44px 32px'}; }
-    .ev-notice-title { font-size: ${isDesktop ? '28px' : '30px'}; font-weight: 800; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 2px solid ${isDark ? '#F3F1ED' : '#000000'}; letter-spacing: -0.03em; }
+    .ev-notice { padding: 80px 0; background: ${theme.bg}; }
+    .ev-notice-box { background: ${isDark ? '#14161B' : '#FFFFFF'}; border: 1px solid ${isDark ? '#2A2D36' : '#CCCCCC'}; border-radius: 4px; padding: 52px 44px; }
+    .ev-notice-title { font-size: 28px; font-weight: 800; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 2px solid ${isDark ? '#F3F1ED' : '#000000'}; letter-spacing: -0.03em; }
     .ev-notice-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
-    .ev-notice-list li { font-size: ${isDesktop ? '16px' : '20px'}; color: ${isDark ? '#A8A59E' : '#5E5E5E'}; padding-left: 16px; position: relative; word-break: keep-all; line-height: 1.5; }
+    .ev-notice-list li { font-size: 16px; color: ${isDark ? '#A8A59E' : '#5E5E5E'}; padding-left: 16px; position: relative; word-break: keep-all; line-height: 1.5; }
     .ev-notice-list li::before { content: "-"; position: absolute; left: 0; }
+    @media (max-width: 768px) {
+      .ev-page { max-width: 720px; }
+      .ev-boxed-wrap { width: 100% !important; }
+      .ev-inner { width: 100% !important; padding: 0 40px; }
+      .ev-hero { padding: 80px 0 74px; }
+      .ev-hero-badge { font-size: 18px; padding: 10px 24px; margin-bottom: 28px; }
+      .ev-hero-title { font-size: 50px; }
+      .ev-hero-sub { font-size: 24px; max-width: 600px; }
+      .ev-hero-pill { font-size: 18px; padding: 10px 20px; }
+      .ev-cta-btn { font-size: 24px; padding: 22px 48px; }
+      .ev-section { padding: 72px 0; }
+      .ev-sec-head { margin-bottom: 38px; }
+      .ev-eyebrow { font-size: 16px; padding: 8px 18px; }
+      .ev-sec-title { font-size: 36px; }
+      .ev-coupon-grid { grid-template-columns: 1fr; gap: 18px; }
+      .ev-coupon-left { padding: 28px; }
+      .ev-coupon-tag { font-size: 16px; }
+      .ev-coupon-value { font-size: 38px; }
+      .ev-coupon-desc { font-size: 19px; }
+      .ev-coupon-right { width: 132px; }
+      .ev-coupon-btn { font-size: 18px; }
+      .ev-product-grid { grid-template-columns: repeat(2, 1fr); gap: 20px; }
+      .ev-product-thumb { height: 240px; }
+      .ev-product-badge { font-size: 16px; padding: 6px 14px; }
+      .ev-thumb-label { font-size: 16px; }
+      .ev-product-body { padding: 22px; }
+      .ev-product-name { font-size: 22px; }
+      .ev-price-orig { font-size: 17px; }
+      .ev-price-sale { font-size: 23px; }
+      .ev-step-list { grid-template-columns: 1fr; gap: 16px; }
+      .ev-step-card { padding: 26px; }
+      .ev-step-num { width: 48px; height: 48px; font-size: 20px; }
+      .ev-step-title { font-size: 22px; }
+      .ev-step-desc { font-size: 19px; }
+      .ev-notice { padding: 72px 0; }
+      .ev-notice-box { padding: 44px 32px; }
+      .ev-notice-title { font-size: 30px; }
+      .ev-notice-list li { font-size: 20px; }
+    }
   </style>
 </head>
 <body>
@@ -506,18 +542,16 @@ function extractJson(raw) {
   throw new Error('AI 응답 JSON 파싱에 실패했습니다.');
 }
 
-export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth = 1920, contentWidth = 1180, layoutMode = 'pc-full', currentHtml, instruction }) {
+export async function callAiClientDirect({ provider, apiKey, model, specText, mood, customPrompt, canvasWidth = 1920, contentWidth = 1180, layoutMode = 'pc-full', priority = 'pc', currentHtml, instruction }) {
   if (provider === 'local' || !apiKey) {
-    return generateLocalClientPage({ specText, mood, canvasWidth, contentWidth, layoutMode, customPrompt: instruction || customPrompt });
+    return generateLocalClientPage({ specText, mood, canvasWidth, contentWidth, layoutMode, priority, customPrompt: instruction || customPrompt });
   }
 
-  const isPc = Number(canvasWidth) >= 1000;
-  const isPcBoxed = isPc && layoutMode === 'pc-boxed';
-  const layoutSpec = isPcBoxed
-    ? `PC 1180 박스형(TDS 가이드): 전체 .ev-page max-width: 1920px(외부 배경색 대체), 히어로·모든 섹션을 .ev-boxed-wrap { width: 1180px; margin: 0 auto; } 안에 구성하고 내부 좌우 여백 60px 고정(실콘텐츠 1060px), 상하 여백 60~80px 통일`
-    : isPc
-    ? `PC 1920 풀배경 + 콘텐츠 1180 고정(TDS 가이드): .ev-page max-width: 1920px(초과 시 body 배경색 대체), 배경을 통짜로 쓰지 말고 섹션마다 배경색/그라데이션 구분해 1920px 풀폭, 모든 실제 콘텐츠는 .ev-inner { width: 1180px; max-width: 100%; margin: 0 auto; padding: 0 60px; }(실콘텐츠 1060px, 상하 여백 80px 통일) 안에 고정`
-    : `모바일 720(TDS 가이드): .ev-page max-width: 720px, .ev-inner { padding: 0 40px; }(좌우 여백 40px 고정, 실콘텐츠 640px, 상하 여백 60~80px 통일)`;
+  const isPcBoxed = layoutMode === 'pc-boxed';
+  const pcSpec = isPcBoxed
+    ? `PC(기본): .ev-page max-width: 1920px(외부 배경색), .ev-boxed-wrap { width: 1180px; margin: 0 auto; }, .ev-inner { padding: 0 60px; }(실콘텐츠 1060px)`
+    : `PC(기본): .ev-page max-width: 1920px(외부 배경색), 섹션마다 배경 구분해 1920px 풀폭, .ev-inner { width: 1180px; max-width: 100%; margin: 0 auto; padding: 0 60px; }(실콘텐츠 1060px, 상하 80px)`;
+  const layoutSpec = `단일 반응형(우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'}). ${pcSpec}. 그리고 반드시 @media (max-width: 768px) 로 동일한 요소가 MO 720(.ev-page max-width:720px, .ev-boxed-wrap width:100%, .ev-inner width:100% padding:0 40px, 쿠폰/스텝 1열, 상품 2열, 큰 모바일 폰트)으로 자동 변환되게 작성`;
 
   const systemPrompt = `당신은 한국 최고 수준의 이벤트 기획전(T 다이렉트샵 TDS 등) 아트디렉터 겸 퍼블리셔입니다.
 반드시 순수 JSON 객체만 반환하세요:

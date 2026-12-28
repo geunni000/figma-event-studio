@@ -370,6 +370,7 @@ export function composeWithTdsComponents(
   rawHtml,
   {
     canvasWidth = 1920,
+    layoutMode = 'pc-full',
     specText = '',
     eventTitle = '',
     includeGnb = true,
@@ -380,6 +381,7 @@ export function composeWithTdsComponents(
   if (!rawHtml || typeof rawHtml !== 'string') return rawHtml;
 
   const isMobile = Number(canvasWidth) < 1000;
+  const isPcBoxed = !isMobile && layoutMode === 'pc-boxed';
   const resolvedTitle = eventTitle || extractEventTitleFromSpec(specText);
 
   // 기존에 삽입된 TDS 컴포넌트 마커 제거 (토글 시 깔끔하게 재조립)
@@ -389,12 +391,23 @@ export function composeWithTdsComponents(
     .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
     .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '');
 
-  // 공식 TDS 유의사항이 켜져 있으면 로컬 생성기/AI의 중복 유의사항 섹션(ev-notice / data-section="notice...") 숨김 처리
+  // 공식 TDS 유의사항이 켜져 있으면 로컬 생성기/AI의 중복 유의사항 섹션 숨김 처리
   const hideBodyNoticeCss = includeNotice
     ? '.ev-notice, [data-section^="notice"] { display: none !important; }'
     : '';
 
-  const styleBlock = `<!--TDS_SHELL_STYLE_START--><style>${buildTdsShellCss(isMobile)}\n${hideBodyNoticeCss}</style><!--TDS_SHELL_STYLE_END-->`;
+  // PC 1920 풀배경 <-> 1180 박스형 및 MO 720 자동 변환 안전 보정 (AI 재호출 없이 즉시 전환)
+  const layoutOverrideCss = isMobile
+    ? `.ev-page { max-width: 720px !important; }
+.ev-boxed-wrap { width: 100% !important; }
+.ev-inner { width: 100% !important; max-width: 720px !important; padding-left: 40px !important; padding-right: 40px !important; box-sizing: border-box !important; }`
+    : isPcBoxed
+    ? `.ev-boxed-wrap { width: 1180px !important; max-width: 100% !important; margin: 0 auto !important; }
+.ev-inner { width: 100% !important; max-width: 1180px !important; padding-left: 60px !important; padding-right: 60px !important; box-sizing: border-box !important; }`
+    : `.ev-boxed-wrap { width: 100% !important; }
+.ev-inner { width: 1180px !important; max-width: 100% !important; margin: 0 auto !important; padding-left: 60px !important; padding-right: 60px !important; box-sizing: border-box !important; }`;
+
+  const styleBlock = `<!--TDS_SHELL_STYLE_START--><style>${buildTdsShellCss(isMobile)}\n${layoutOverrideCss}\n${hideBodyNoticeCss}</style><!--TDS_SHELL_STYLE_END-->`;
   if (html.includes('</head>')) {
     html = html.replace('</head>', `${styleBlock}\n</head>`);
   } else {

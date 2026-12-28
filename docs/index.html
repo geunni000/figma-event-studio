@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -120,16 +120,21 @@
           </div>
 
           <div class="field-group">
-            <label class="field-label">기획전 규격 (TDS V2.0 기본 가이드 반영)</label>
-            <div class="segmented" id="widthSegment">
-              <button type="button" class="seg-btn active" data-mode="pc-full" data-width="1920" data-content-width="1180">1920 풀배경</button>
-              <button type="button" class="seg-btn" data-mode="pc-boxed" data-width="1920" data-content-width="1180">1180 박스형</button>
-              <button type="button" class="seg-btn" data-mode="mobile-720" data-width="720" data-content-width="720">모바일 720</button>
+            <label class="field-label">제작 우선순위 (1회 생성 → PC·MO 자동 변환)</label>
+            <div class="segmented segmented-2" id="prioritySegment">
+              <button type="button" class="seg-btn active" data-priority="pc">🖥️ PC 1920 우선</button>
+              <button type="button" class="seg-btn" data-priority="mo">📱 MO 720 우선</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">PC 배경 규격 (콘텐츠 1180 고정 · 좌우 60px)</label>
+            <div class="segmented segmented-2" id="widthSegment">
+              <button type="button" class="seg-btn active" data-mode="pc-full">1920 풀배경</button>
+              <button type="button" class="seg-btn" data-mode="pc-boxed">1180 박스형</button>
             </div>
             <p class="helper-text">
-              <strong>1920 풀배경</strong>: 섹션별 배경 1920px 풀폭 + 1180px 안 좌우 60px(실콘텐츠 1060px)<br />
-              <strong>1180 박스형</strong>: 1180px 박스 고정(좌우 60px, 외부 배경색 대체)<br />
-              <strong>모바일 720</strong>: 720px 규격(좌우 여백 40px 고정, 실콘텐츠 640px)
+              한 번 생성하면 동일한 요소가 <strong>PC(1920/1180)</strong>와 <strong>MO(720·좌우 40px)</strong>로 자동 변환됩니다. 상단 뷰 전환으로 즉시 확인하세요.
             </p>
           </div>
 
@@ -207,6 +212,11 @@
           </div>
 
           <div class="stage-controls">
+            <div class="viewport-switch" id="viewportSwitch" title="재생성 없이 동일한 디자인을 PC 1920 / MO 720 / 동시 비교로 즉시 전환합니다.">
+              <button type="button" class="vp-btn active" data-view="pc">🖥️ PC 1920</button>
+              <button type="button" class="vp-btn" data-view="mo">📱 MO 720</button>
+              <button type="button" class="vp-btn" data-view="both">🖥️+📱 동시 비교</button>
+            </div>
             <span id="canvasSizeInfo" class="size-badge">대기 중</span>
             <button type="button" id="btnToggleGuide" class="btn btn-ghost btn-xs active-toggle" title="PC 1920px 캔버스 위에 1180px 콘텐츠 안전 영역 가이드선을 표시합니다.">
               1180 가이드선
@@ -246,18 +256,38 @@
           </div>
 
           <div id="canvasFrameWrapper" class="canvas-wrapper hidden">
-            <div id="canvasZoomBox" class="canvas-zoom-box">
-              <div id="canvasScaler" class="canvas-scaler">
-                <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
-                  <div class="content-guide-box">
-                    <span class="content-guide-label">TDS 콘텐츠 영역 1180px (좌우 여백 60px · 실콘텐츠 1060px)</span>
+            <div id="canvasRow" class="canvas-row">
+              <!-- PC 1920 Artboard -->
+              <div id="pcArtboardCol" class="artboard-col">
+                <div class="artboard-caption">PC · 1920px (콘텐츠 1180px / 실콘텐츠 1060px)</div>
+                <div id="canvasZoomBox" class="canvas-zoom-box">
+                  <div id="canvasScaler" class="canvas-scaler">
+                    <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
+                      <div class="content-guide-box">
+                        <span class="content-guide-label">TDS 콘텐츠 영역 1180px (좌우 여백 60px · 실콘텐츠 1060px)</span>
+                      </div>
+                    </div>
+                    <iframe
+                      id="previewIframe"
+                      title="PC 1920 이벤트 페이지 미리보기"
+                      sandbox="allow-same-origin allow-scripts"
+                    ></iframe>
                   </div>
                 </div>
-                <iframe
-                  id="previewIframe"
-                  title="생성된 이벤트 페이지 미리보기"
-                  sandbox="allow-same-origin allow-scripts"
-                ></iframe>
+              </div>
+
+              <!-- MO 720 Artboard (자동 변환) -->
+              <div id="moArtboardCol" class="artboard-col hidden">
+                <div class="artboard-caption">MO · 720px 자동 변환 (좌우 여백 40px / 실콘텐츠 640px)</div>
+                <div id="moCanvasZoomBox" class="canvas-zoom-box">
+                  <div id="moCanvasScaler" class="canvas-scaler">
+                    <iframe
+                      id="moPreviewIframe"
+                      title="MO 720 이벤트 페이지 미리보기"
+                      sandbox="allow-same-origin allow-scripts"
+                    ></iframe>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -355,6 +385,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>
