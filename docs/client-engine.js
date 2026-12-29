@@ -5,8 +5,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=11';
-import { renderBlueprintToHtml } from './module-renderer.js?v=11';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=12';
+import { renderBlueprintToHtml } from './module-renderer.js?v=12';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 

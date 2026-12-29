@@ -4,16 +4,16 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=11';
+} from './figma-bridge.js?v=12';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
   generateGeminiImageDirect,
-} from './client-engine.js?v=11';
-import { composeWithTdsComponents } from './tds-components.js?v=11';
-import { renderBlueprintToHtml } from './module-renderer.js?v=11';
+} from './client-engine.js?v=12';
+import { composeWithTdsComponents } from './tds-components.js?v=12';
+import { renderBlueprintToHtml } from './module-renderer.js?v=12';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
@@ -411,10 +411,12 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
   pcIframe.style.width = '1920px';
   pcIframe.style.height = '1200px';
   pcIframe.onload = () => {
-    requestAnimationFrame(() => {
+    const syncPcHeight = () => {
       try {
         const doc = pcIframe.contentDocument;
+        if (!doc?.body) return;
         const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 800);
+        if (String(height) === pcIframe.dataset.contentHeight) return;
         pcIframe.style.height = `${height}px`;
         pcIframe.dataset.contentHeight = String(height);
         updateSizeBadge();
@@ -423,6 +425,15 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
       } catch (e) {
         console.warn('PC preview resize warning:', e);
       }
+    };
+    requestAnimationFrame(() => {
+      syncPcHeight();
+      try {
+        const doc = pcIframe.contentDocument;
+        if (doc?.body && typeof ResizeObserver !== 'undefined') {
+          new ResizeObserver(syncPcHeight).observe(doc.body);
+        }
+      } catch {}
     });
   };
   pcIframe.srcdoc = pcHtml;
@@ -432,10 +443,12 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
     moIframe.style.width = '720px';
     moIframe.style.height = '1200px';
     moIframe.onload = () => {
-      requestAnimationFrame(() => {
+      const syncMoHeight = () => {
         try {
           const doc = moIframe.contentDocument;
+          if (!doc?.body) return;
           const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 800);
+          if (String(height) === moIframe.dataset.contentHeight) return;
           moIframe.style.height = `${height}px`;
           moIframe.dataset.contentHeight = String(height);
           updateSizeBadge();
@@ -444,6 +457,15 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         } catch (e) {
           console.warn('MO preview resize warning:', e);
         }
+      };
+      requestAnimationFrame(() => {
+        syncMoHeight();
+        try {
+          const doc = moIframe.contentDocument;
+          if (doc?.body && typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(syncMoHeight).observe(doc.body);
+          }
+        } catch {}
       });
     };
     moIframe.srcdoc = moHtml;
