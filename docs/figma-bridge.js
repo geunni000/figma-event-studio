@@ -1,11 +1,12 @@
 /**
- * DOM -> Figma Bridge (SVG Direct Paste & Native Figma Plugin JSON Serializer)
+ * DOM -> Figma Bridge v2.0 (Hierarchical Auto Layout Tree + Nested Group SVG)
  *
- * 핵심 원리:
- * - Figma는 <foreignObject> SVG를 무시하지만, 표준 <g>, <rect>, <linearGradient>, <line>, <text>로
- *   구성된 SVG를 클립보드에 복사해 Cmd+V 하면 네이티브 편집 가능 레이어로 자동 변환합니다.
- * - 또한 동일한 씬 그래프(JSON)를 동봉된 Companion Figma Plugin에 붙여넣으면
- *   네이티브 FRAME, RECTANGLE, TEXT(폰트/정렬/취소선/그림자/그라데이션 포함)로 100% 재구성합니다.
+ * 핵심 기능:
+ * 1. DOM의 실제 Flex / Grid / Padding / Gap / 정렬 구조를 분석해 계층형 씬 트리(scene.tree)로 추출
+ *    - 각 컨테이너마다 Figma Auto Layout 메타데이터(VERTICAL / HORIZONTAL / Grid Row 분해 / Padding / Gap / Alignment) 자동 추론
+ *    - 인라인 강조 텍스트(<h2>... <span class="m-accent">...</span></h2>)를 쪼개지 않고 단일 Rich Text 노드로 병합
+ * 2. Figma Cmd+V 붙여넣기용 SVG 생성 시 중첩 <g> 계층 구조 보존 (섹션 → 1180 컨테이너 → 그리드 → 카드 → 버튼)
+ * 3. Companion Figma Plugin(figma-plugin/code.js)에 전달하면 진짜 Figma 네이티브 Auto Layout 프레임으로 100% 재구성
  */
 
 function parseRgba(colorStr) {
@@ -50,7 +51,6 @@ function parseLinearGradient(bgImage) {
   const start = bgImage.indexOf('linear-gradient(');
   if (start === -1) return null;
 
-  // 괄호 균형 맞춰 추출
   let depth = 0;
   let end = -1;
   for (let i = start + 'linear-gradient('.length; i < bgImage.length; i++) {
@@ -66,7 +66,6 @@ function parseLinearGradient(bgImage) {
   if (end === -1) return null;
 
   const inner = bgImage.slice(start + 'linear-gradient('.length, end);
-  // rgb(...) 내부 쉼표 무시하고 최상위 쉼표로 분리
   const parts = [];
   let buf = '';
   let pDepth = 0;
@@ -170,11 +169,100 @@ function getBorderInfo(style) {
   return sideLines.length > 0 ? { uniform: false, sides: sideLines } : null;
 }
 
-function getLayerName(el) {
-  if (el.dataset?.section) return `Section / ${el.dataset.section}`;
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '';
-  if (cls) return cls.replace(/^ev-/, '').replace(/-/g, ' ');
+function getSemanticLayerName(el, canvasWidth = 1920) {
+  const sec = el.dataset?.section;
+  if (sec) {
+    const secMap = {
+      'tds-gnb': 'GNB',
+      'tds-event-title': 'Event Title',
+      hero: 'Section / 01. Hero KV',
+      'line-banner': 'Section / Line Banner',
+      'tds-notice': 'Section / Notice (꼭 확인하세요)',
+      'tds-footer': 'Footer',
+    };
+    if (secMap[sec]) return secMap[sec];
+    if (sec.startsWith('bento')) return 'Section / Bento Benefits';
+    if (sec.startsWith('products')) return 'Section / Products';
+    if (sec.startsWith('coupons')) return 'Section / Coupons';
+    if (sec.startsWith('event-bn')) return 'Section / Event Banner';
+    if (sec.startsWith('steps')) return 'Section / Steps Guide';
+    return `Section / ${sec}`;
+  }
+
+  const clsStr = typeof el.className === 'string' ? el.className.trim() : '';
+  const classes = clsStr ? clsStr.split(/\s+/) : [];
+  const first = classes[0] || '';
+
+  const exactMap = {
+    'tds-event-stage': canvasWidth < 1000 ? 'Event Body (MO 720)' : 'Event Body',
+    'ev-boxed-wrap': 'Content Box',
+    'ev-inner': canvasWidth < 1000 ? 'Inner (640)' : 'Inner (1180)',
+    'm-hero-split-grid': 'Hero Split Grid',
+    'm-hero-copy': 'Hero Copy',
+    'm-hero-art-box': 'KV Artwork Frame',
+    'm-hero-poster-frame': 'KV Poster Frame',
+    'm-hero-center': 'Hero Copy',
+    'm-hero-pills': 'Hero Pills',
+    'm-hero-badge': 'Hero Badge',
+    'm-cta-primary': 'CTA Button',
+    'm-cta-solid': 'CTA Button',
+    'm-card-cta': 'CTA Button',
+    'm-eb-btn': 'Banner CTA Button',
+    'ev-cta-btn': 'CTA Button',
+    'm-timebar': 'D-Day Timeline',
+    'm-line-banner': 'Line Banner Card',
+    'm-sec-head': 'Section Header',
+    'm-callout': 'Condition Callout',
+    'm-bento-grid': 'Bento Grid',
+    'm-bento-card': 'Benefit Card',
+    'm-product-grid': 'Product Grid',
+    'm-product-card': 'Product Card',
+    'm-product-stage': 'Product Visual',
+    'm-receipt': 'Price Receipt',
+    'm-receipt-row': 'Receipt Row',
+    'm-receipt-total': 'Final Price Row',
+    'm-coupon-grid': 'Coupon Grid',
+    'm-coupon-ticket': 'Coupon Ticket',
+    'm-coupon-body': 'Coupon Body',
+    'm-coupon-stub': 'Coupon Stub',
+    'm-event-bn': 'Event Banner Card',
+    'm-event-bn-copy': 'Banner Copy',
+    'm-event-bn-visual': 'Banner Visual',
+    'm-step-grid': 'Steps Grid',
+    'm-step-card': 'Step Card',
+    'ev-bento-grid': 'Bento Grid',
+    'ev-bento-card': 'Benefit Card',
+    'ev-product-grid': 'Product Grid',
+    'ev-product-card': 'Product Card',
+    'ev-coupon-grid': 'Coupon Grid',
+    'ev-coupon-card': 'Coupon Card',
+    'ev-step-list': 'Steps Grid',
+    'ev-step-card': 'Step Card',
+    'tds-notice-card': 'Notice Card',
+    'tds-notice-head': 'Notice Header',
+    'tds-notice-group': 'Notice Group',
+    'tds-notice-items': 'Notice List',
+  };
+
+  for (const c of classes) {
+    if (exactMap[c]) return exactMap[c];
+  }
+
+  if (first) {
+    return first
+      .replace(/^(ev|m|tds-pc|tds-mo|tds)-/, '')
+      .replace(/-/g, ' ')
+      .replace(/\b\w/g, (m) => m.toUpperCase());
+  }
   return el.tagName.toLowerCase();
+}
+
+function isNamedStructuralContainer(el) {
+  if (el.dataset?.section) return true;
+  const cls = typeof el.className === 'string' ? el.className : '';
+  return /\b(ev-inner|tds-event-stage|m-sec-head|m-hero-copy|m-hero-split-grid|m-bento-grid|m-product-grid|m-coupon-grid|m-step-grid|m-bento-card|m-product-card|m-coupon-ticket|m-step-card|m-receipt|m-line-banner|m-event-bn|ev-bento-grid|ev-product-grid|ev-coupon-grid|ev-step-list)\b/.test(
+    cls
+  );
 }
 
 function extractTextLines(doc, textNode, rootRect) {
@@ -186,7 +274,6 @@ function extractTextLines(doc, textNode, rootRect) {
   const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
   if (rects.length === 0) return [];
 
-  // 단일 줄이면 바로 반환
   if (rects.length === 1) {
     return [
       {
@@ -199,7 +286,6 @@ function extractTextLines(doc, textNode, rootRect) {
     ];
   }
 
-  // 여러 줄일 경우 문자 단위로 줄 분리 (SVG 및 정확한 줄바꿈 재현용)
   const lines = [];
   let currentLineText = '';
   let currentTop = null;
@@ -256,6 +342,450 @@ function extractTextLines(doc, textNode, rootRect) {
   return lines;
 }
 
+/**
+ * <h2>놓치면 아까운 <span class="m-accent">4대 핵심 혜택</span></h2> 처럼
+ * 배경/보더 없는 인라인 강조 태그가 섞인 텍스트 블록을 하나의 Rich Text 노드로 병합
+ */
+function canMergeInlineTextContainer(el, win) {
+  const childEls = Array.from(el.children);
+  if (childEls.length === 0) return false;
+  const tag = el.tagName.toLowerCase();
+  if (!['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'li', 'a', 'span'].includes(tag)) return false;
+
+  let hasInlineTextEl = false;
+  for (const child of childEls) {
+    const cTag = child.tagName.toLowerCase();
+    if (cTag === 'br') continue;
+    if (!['span', 'strong', 'b', 'em', 'i', 'mark', 'small'].includes(cTag)) return false;
+    if (child.children.length > 0) return false;
+    const cs = win.getComputedStyle(child);
+    if (cs.display !== 'inline') return false;
+    const hasBox =
+      parseRgba(cs.backgroundColor) ||
+      parseLinearGradient(cs.backgroundImage) ||
+      getBorderInfo(cs) ||
+      (parseFloat(cs.paddingLeft) || 0) > 6 ||
+      (parseFloat(cs.paddingRight) || 0) > 6;
+    if (hasBox) return false;
+    hasInlineTextEl = true;
+  }
+  return hasInlineTextEl && (el.textContent || '').trim().length > 0;
+}
+
+function buildRichTextNode(el, style, rootRect, doc, win, sectionGroup) {
+  const segments = [];
+  const allLines = [];
+  let cursor = 0;
+
+  for (const child of el.childNodes) {
+    if (child.nodeType === 3) {
+      const raw = child.textContent || '';
+      const normalized = raw.replace(/\s+/g, ' ');
+      if (!normalized.trim() && segments.length === 0) continue;
+      if (!normalized) continue;
+      const color = parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a' };
+      const fontSize = Math.round((parseFloat(style.fontSize) || 14) * 10) / 10;
+      const fontWeight = parseInt(style.fontWeight, 10) || 400;
+      const lines = extractTextLines(doc, child, rootRect).map((l) => ({
+        ...l,
+        color,
+        fontSize,
+        fontWeight,
+      }));
+      allLines.push(...lines);
+      segments.push({
+        start: cursor,
+        end: cursor + normalized.length,
+        text: normalized,
+        color,
+        fontSize,
+        fontWeight,
+      });
+      cursor += normalized.length;
+    } else if (child.nodeType === 1) {
+      if (child.tagName.toLowerCase() === 'br') {
+        segments.push({
+          start: cursor,
+          end: cursor + 1,
+          text: '\n',
+          color: parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a' },
+          fontSize: Math.round((parseFloat(style.fontSize) || 14) * 10) / 10,
+          fontWeight: parseInt(style.fontWeight, 10) || 400,
+        });
+        cursor += 1;
+        continue;
+      }
+      const cs = win.getComputedStyle(child);
+      const color = parseRgba(cs.color) || parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a' };
+      const fontSize = Math.round((parseFloat(cs.fontSize) || parseFloat(style.fontSize) || 14) * 10) / 10;
+      const fontWeight = parseInt(cs.fontWeight, 10) || parseInt(style.fontWeight, 10) || 400;
+      const raw = (child.textContent || '').replace(/\s+/g, ' ');
+      if (!raw) continue;
+      for (const tc of child.childNodes) {
+        if (tc.nodeType === 3) {
+          const lines = extractTextLines(doc, tc, rootRect).map((l) => ({
+            ...l,
+            color,
+            fontSize,
+            fontWeight,
+          }));
+          allLines.push(...lines);
+        }
+      }
+      segments.push({
+        start: cursor,
+        end: cursor + raw.length,
+        text: raw,
+        color,
+        fontSize,
+        fontWeight,
+      });
+      cursor += raw.length;
+    }
+  }
+
+  const fullText = segments.map((s) => s.text).join('').trim();
+  if (!fullText || allLines.length === 0) return null;
+
+  // 앞뒤 공백 트림에 맞춰 segment 오프셋 보정
+  const rawFull = segments.map((s) => s.text).join('');
+  const leadTrim = rawFull.length - rawFull.trimStart().length;
+  const trimmedSegments = [];
+  for (const s of segments) {
+    const ns = Math.max(0, s.start - leadTrim);
+    const ne = Math.min(fullText.length, s.end - leadTrim);
+    if (ne > ns) {
+      trimmedSegments.push({ ...s, start: ns, end: ne });
+    }
+  }
+
+  const minX = Math.min(...allLines.map((l) => l.x));
+  const minY = Math.min(...allLines.map((l) => l.y));
+  const maxX = Math.max(...allLines.map((l) => l.x + l.width));
+  const maxY = Math.max(...allLines.map((l) => l.y + l.height));
+  const fontSize = parseFloat(style.fontSize) || 14;
+  const fontWeight = parseInt(style.fontWeight, 10) || 400;
+  const lineHeightPx = parseFloat(style.lineHeight) || fontSize * 1.4;
+  const letterSpacing = style.letterSpacing === 'normal' ? 0 : parseFloat(style.letterSpacing) || 0;
+  const textColor = parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a' };
+  const strike = (style.textDecorationLine || style.textDecoration || '').includes('line-through');
+  const opacity = parseFloat(style.opacity);
+
+  return {
+    kind: 'TEXT',
+    group: sectionGroup,
+    name: fullText.slice(0, 30),
+    text: fullText,
+    lines: allLines,
+    segments: trimmedSegments,
+    x: Math.round(minX * 10) / 10,
+    y: Math.round(minY * 10) / 10,
+    width: Math.round((maxX - minX) * 10) / 10,
+    height: Math.round((maxY - minY) * 10) / 10,
+    fontSize: Math.round(fontSize * 10) / 10,
+    fontWeight,
+    lineHeight: Math.round(lineHeightPx * 10) / 10,
+    letterSpacing: Math.round(letterSpacing * 100) / 100,
+    textAlign: style.textAlign || 'left',
+    color: textColor,
+    strikethrough: strike,
+    opacity: isNaN(opacity) ? 1 : opacity,
+    isAbsolute: style.position === 'absolute' || style.position === 'fixed',
+  };
+}
+
+function hasVisualBox(node) {
+  return Boolean(node.fill || node.gradient || node.border || node.shadow);
+}
+
+/**
+ * 불필요한 1-자식 투명 래퍼 div 정리 (피그마 레이어 트리 깊이 최소화)
+ */
+function pruneTree(node, isRoot = false) {
+  if (!node || node.kind !== 'FRAME') return node;
+
+  const nextChildren = [];
+  for (const child of node.children || []) {
+    const pruned = pruneTree(child, false);
+    if (pruned) nextChildren.push(pruned);
+  }
+  node.children = nextChildren;
+
+  if (!isRoot && !hasVisualBox(node) && !node.keepContainer) {
+    if (node.children.length === 0) return null;
+    if (node.children.length === 1) {
+      const only = node.children[0];
+      if (node.isAbsolute) only.isAbsolute = true;
+      return only;
+    }
+  }
+
+  return node;
+}
+
+/**
+ * 자식들의 실제 렌더링 좌표 + CSS 속성을 바탕으로 Figma Auto Layout 속성을 정확히 추론
+ * - 2차원 Grid(여러 행 x 여러 열)는 자동으로 Row 프레임으로 묶어 Vertical -> Horizontal Auto Layout으로 변환
+ */
+function inferAutoLayout(node) {
+  if (!node || node.kind !== 'FRAME') return node;
+
+  // 자식 먼저 재귀 추론
+  node.children = (node.children || []).map((c) => inferAutoLayout(c));
+
+  const flow = node.children.filter((c) => !c.isAbsolute);
+  if (flow.length === 0) {
+    node.autoLayout = { mode: 'NONE' };
+    return node;
+  }
+
+  const css = node.layout || {};
+  const cssPad = css.padding || { top: 0, right: 0, bottom: 0, left: 0 };
+
+  const calcPadding = (items) => {
+    const minX = Math.min(...items.map((c) => c.x));
+    const minY = Math.min(...items.map((c) => c.y));
+    const maxR = Math.max(...items.map((c) => c.x + c.width));
+    const maxB = Math.max(...items.map((c) => c.y + c.height));
+    return {
+      top: Math.max(0, Math.round(minY - node.y)),
+      bottom: Math.max(0, Math.round(node.y + node.height - maxB)),
+      left: Math.max(0, Math.round(minX - node.x)),
+      right: Math.max(0, Math.round(node.x + node.width - maxR)),
+    };
+  };
+
+  // 단일 자식: 버튼/배지/단일 컨테이너는 깔끔한 Auto Layout(패딩 유지)으로 변환
+  if (flow.length === 1) {
+    const only = flow[0];
+    const pad = calcPadding(flow);
+    const isRow = css.display?.includes('flex') && (!css.flexDirection || css.flexDirection.startsWith('row'));
+    const childCenterX = only.x + only.width / 2;
+    const nodeCenterX = node.x + node.width / 2;
+    const isCenteredX = Math.abs(childCenterX - nodeCenterX) <= 6 || css.justifyContent === 'center' || css.alignItems === 'center';
+    const childCenterY = only.y + only.height / 2;
+    const nodeCenterY = node.y + node.height / 2;
+    const isCenteredY = Math.abs(childCenterY - nodeCenterY) <= 6 || css.alignItems === 'center';
+
+    node.autoLayout = {
+      mode: isRow ? 'HORIZONTAL' : 'VERTICAL',
+      itemSpacing: 0,
+      paddingTop: pad.top,
+      paddingRight: pad.right,
+      paddingBottom: pad.bottom,
+      paddingLeft: pad.left,
+      primaryAxisAlignItems: isRow ? (isCenteredX ? 'CENTER' : 'MIN') : isCenteredY ? 'CENTER' : 'MIN',
+      counterAxisAlignItems: isRow ? (isCenteredY ? 'CENTER' : 'MIN') : isCenteredX ? 'CENTER' : 'MIN',
+    };
+    return node;
+  }
+
+  // 2개 이상 자식: 1) 순수 수직 스택인지 확인
+  const byY = [...flow].sort((a, b) => a.y - b.y || a.x - b.x);
+  let isVertical = true;
+  const vGaps = [];
+  for (let i = 1; i < byY.length; i++) {
+    const prevBottom = byY[i - 1].y + byY[i - 1].height;
+    const gap = byY[i].y - prevBottom;
+    if (gap < -6) {
+      isVertical = false;
+      break;
+    }
+    vGaps.push(Math.max(0, gap));
+  }
+
+  if (isVertical) {
+    const pad = calcPadding(byY);
+    const avgGap =
+      css.rowGap > 0
+        ? Math.round(css.rowGap)
+        : Math.round(vGaps.reduce((s, g) => s + g, 0) / Math.max(1, vGaps.length));
+    const nodeCenterX = node.x + node.width / 2;
+    const allCenteredX = byY.every((c) => Math.abs(c.x + c.width / 2 - nodeCenterX) <= 10);
+    const allRightX = byY.every((c) => Math.abs(node.x + node.width - (c.x + c.width) - pad.right) <= 8 && c.width < node.width * 0.8);
+
+    const spaceBetween =
+      css.justifyContent === 'space-between' &&
+      byY.length >= 2 &&
+      Math.max(...vGaps) > Math.max(24, avgGap * 1.4);
+
+    // children 순서를 Y축 정렬 순서로 맞춰 Auto Layout 순서 보장 (absolute 노드는 기존 상대 순서 유지)
+    const abs = node.children.filter((c) => c.isAbsolute);
+    node.children = [...abs, ...byY];
+    node.autoLayout = {
+      mode: 'VERTICAL',
+      itemSpacing: spaceBetween ? 0 : avgGap,
+      paddingTop: pad.top,
+      paddingRight: pad.right,
+      paddingBottom: pad.bottom,
+      paddingLeft: pad.left,
+      primaryAxisAlignItems: spaceBetween ? 'SPACE_BETWEEN' : css.justifyContent === 'center' ? 'CENTER' : 'MIN',
+      counterAxisAlignItems: allCenteredX ? 'CENTER' : allRightX ? 'MAX' : 'MIN',
+    };
+    return node;
+  }
+
+  // 2) 순수 수평 스택인지 확인
+  const byX = [...flow].sort((a, b) => a.x - b.x || a.y - b.y);
+  let isHorizontal = true;
+  const hGaps = [];
+  for (let i = 1; i < byX.length; i++) {
+    const prevRight = byX[i - 1].x + byX[i - 1].width;
+    const gap = byX[i].x - prevRight;
+    if (gap < -6) {
+      isHorizontal = false;
+      break;
+    }
+    hGaps.push(Math.max(0, gap));
+  }
+
+  if (isHorizontal) {
+    const pad = calcPadding(byX);
+    const avgGap =
+      css.columnGap > 0
+        ? Math.round(css.columnGap)
+        : Math.round(hGaps.reduce((s, g) => s + g, 0) / Math.max(1, hGaps.length));
+    const nodeCenterY = node.y + node.height / 2;
+    const allCenteredY = byX.every((c) => Math.abs(c.y + c.height / 2 - nodeCenterY) <= 10);
+    const spaceBetween =
+      css.justifyContent === 'space-between' ||
+      (byX.length === 2 && hGaps[0] > 28 && pad.left <= 64 && pad.right <= 64 && Math.abs(pad.left - cssPad.left) <= 16);
+
+    const primaryAlign = spaceBetween
+      ? 'SPACE_BETWEEN'
+      : css.justifyContent === 'center'
+      ? 'CENTER'
+      : css.justifyContent === 'flex-end'
+      ? 'MAX'
+      : 'MIN';
+
+    const abs = node.children.filter((c) => c.isAbsolute);
+    node.children = [...abs, ...byX];
+    node.autoLayout = {
+      mode: 'HORIZONTAL',
+      itemSpacing: spaceBetween ? Math.min(avgGap, 16) : avgGap,
+      paddingTop: pad.top,
+      paddingRight: pad.right,
+      paddingBottom: pad.bottom,
+      paddingLeft: pad.left,
+      primaryAxisAlignItems: primaryAlign,
+      counterAxisAlignItems: allCenteredY || css.alignItems === 'center' ? 'CENTER' : css.alignItems === 'flex-end' ? 'MAX' : 'MIN',
+    };
+    return node;
+  }
+
+  // 3) 다중 행 Grid / Wrap (예: 2열 x 2행 벤토 카드, 3열 쿠폰/상품 그리드) -> 행별 HORIZONTAL Auto Layout으로 분해!
+  const rows = [];
+  for (const item of byY) {
+    const targetRow = rows.find((r) => {
+      const rowTop = Math.min(...r.map((c) => c.y));
+      const rowBottom = Math.max(...r.map((c) => c.y + c.height));
+      return item.y < rowBottom - 6 && item.y + item.height > rowTop + 6;
+    });
+    if (targetRow) targetRow.push(item);
+    else rows.push([item]);
+  }
+
+  if (rows.length >= 2) {
+    let validGrid = true;
+    const rowFrames = rows.map((rowItems, rIdx) => {
+      const sorted = [...rowItems].sort((a, b) => a.x - b.x);
+      const rGaps = [];
+      for (let i = 1; i < sorted.length; i++) {
+        const g = sorted[i].x - (sorted[i - 1].x + sorted[i - 1].width);
+        if (g < -6) validGrid = false;
+        rGaps.push(Math.max(0, g));
+      }
+      const rx = Math.min(...sorted.map((c) => c.x));
+      const ry = Math.min(...sorted.map((c) => c.y));
+      const rRight = Math.max(...sorted.map((c) => c.x + c.width));
+      const rBottom = Math.max(...sorted.map((c) => c.y + c.height));
+      const colGap =
+        css.columnGap > 0
+          ? Math.round(css.columnGap)
+          : rGaps.length
+          ? Math.round(rGaps.reduce((s, g) => s + g, 0) / rGaps.length)
+          : 0;
+      const rowCenterY = (ry + rBottom) / 2;
+      const centeredY = sorted.every((c) => Math.abs(c.y + c.height / 2 - rowCenterY) <= 10);
+
+      return {
+        kind: 'FRAME',
+        group: node.group,
+        name: `Row ${rIdx + 1}`,
+        x: Math.round(rx * 10) / 10,
+        y: Math.round(ry * 10) / 10,
+        width: Math.round((rRight - rx) * 10) / 10,
+        height: Math.round((rBottom - ry) * 10) / 10,
+        radius: 0,
+        opacity: 1,
+        clipsContent: false,
+        isAbsolute: false,
+        children: sorted,
+        autoLayout: {
+          mode: 'HORIZONTAL',
+          itemSpacing: colGap,
+          paddingTop: 0,
+          paddingRight: 0,
+          paddingBottom: 0,
+          paddingLeft: 0,
+          primaryAxisAlignItems: css.justifyContent === 'center' ? 'CENTER' : 'MIN',
+          counterAxisAlignItems: centeredY ? 'CENTER' : 'MIN',
+        },
+      };
+    });
+
+    if (validGrid) {
+      const rowVGaps = [];
+      for (let i = 1; i < rowFrames.length; i++) {
+        rowVGaps.push(Math.max(0, rowFrames[i].y - (rowFrames[i - 1].y + rowFrames[i - 1].height)));
+      }
+      const pad = calcPadding(rowFrames);
+      const rGap =
+        css.rowGap > 0
+          ? Math.round(css.rowGap)
+          : Math.round(rowVGaps.reduce((s, g) => s + g, 0) / Math.max(1, rowVGaps.length));
+      const nodeCenterX = node.x + node.width / 2;
+      const rowsCentered = rowFrames.every((rf) => Math.abs(rf.x + rf.width / 2 - nodeCenterX) <= 10);
+      const abs = node.children.filter((c) => c.isAbsolute);
+      node.children = [...abs, ...rowFrames];
+      node.autoLayout = {
+        mode: 'VERTICAL',
+        itemSpacing: rGap,
+        paddingTop: pad.top,
+        paddingRight: pad.right,
+        paddingBottom: pad.bottom,
+        paddingLeft: pad.left,
+        primaryAxisAlignItems: 'MIN',
+        counterAxisAlignItems: rowsCentered ? 'CENTER' : 'MIN',
+      };
+      return node;
+    }
+  }
+
+  // 겹치는 자유 배치 요소는 깨지지 않도록 일반 Frame(절대 좌표) 유지
+  node.autoLayout = { mode: 'NONE' };
+  return node;
+}
+
+function countTreeStats(node, stats = { frames: 0, autoLayouts: 0, texts: 0, images: 0, svgs: 0 }) {
+  if (!node) return stats;
+  if (node.kind === 'FRAME') {
+    stats.frames++;
+    if (node.autoLayout && node.autoLayout.mode && node.autoLayout.mode !== 'NONE') {
+      stats.autoLayouts++;
+    }
+    for (const c of node.children || []) countTreeStats(c, stats);
+  } else if (node.kind === 'TEXT') {
+    stats.texts++;
+  } else if (node.kind === 'IMAGE') {
+    stats.images++;
+  } else if (node.kind === 'SVG') {
+    stats.svgs++;
+  }
+  return stats;
+}
+
 export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page') {
   const win = iframe?.contentWindow;
   const doc = iframe?.contentDocument;
@@ -266,63 +796,113 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
   const evPage = doc.querySelector('.ev-page');
   const hasExternalTdsShell =
     evPage &&
-    Array.from(doc.body.children).some(
-      (c) => c !== evPage && /\btds-(pc|mo|notice)/.test(c.className || '')
-    );
+    Array.from(doc.body.children).some((c) => c !== evPage && /\btds-(pc|mo|notice)/.test(c.className || ''));
   const rootEl = hasExternalTdsShell ? doc.body : evPage || doc.querySelector('main') || doc.body;
   const rootRect = rootEl.getBoundingClientRect();
   const rootStyle = win.getComputedStyle(rootEl);
   const bodyStyle = win.getComputedStyle(doc.body);
 
-  const width = Math.round(rootRect.width || 750);
+  const width = Math.round(rootRect.width || 720);
   const height = Math.round(Math.max(rootRect.height, rootEl.scrollHeight) || 1200);
-  const rootBg = parseRgba(rootStyle.backgroundColor) || parseRgba(bodyStyle.backgroundColor) || {
-    r: 1,
-    g: 1,
-    b: 1,
-    a: 1,
-    hex: '#ffffff',
-    css: '#ffffff',
-  };
+  const rootBg = parseRgba(rootStyle.backgroundColor) ||
+    parseRgba(bodyStyle.backgroundColor) || {
+      r: 1,
+      g: 1,
+      b: 1,
+      a: 1,
+      hex: '#ffffff',
+      css: '#ffffff',
+    };
 
-  const elements = [];
+  const flatNodes = [];
 
-  function walk(el, sectionGroup) {
-    if (!el || el.nodeType !== 1) return;
+  function buildTreeNode(el, sectionGroup, isRoot = false) {
+    if (!el || el.nodeType !== 1) return null;
     const tag = el.tagName.toLowerCase();
-    if (['script', 'style', 'meta', 'link', 'head', 'title', 'noscript'].includes(tag)) return;
+    if (['script', 'style', 'meta', 'link', 'head', 'title', 'noscript'].includes(tag)) return null;
 
     const style = win.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return;
+    if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return null;
 
     const rect = el.getBoundingClientRect();
-    if (rect.width < 0.5 || rect.height < 0.5) return;
+    if (rect.width < 0.5 || rect.height < 0.5) return null;
 
     const nextGroup = el.dataset?.section || sectionGroup;
     const x = Math.round((rect.left - rootRect.left) * 10) / 10;
     const y = Math.round((rect.top - rootRect.top) * 10) / 10;
     const w = Math.round(rect.width * 10) / 10;
     const h = Math.round(rect.height * 10) / 10;
+    const opacity = parseFloat(style.opacity);
+    const safeOpacity = isNaN(opacity) ? 1 : opacity;
+    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2);
+    const isAbsolute = !isRoot && (style.position === 'absolute' || style.position === 'fixed');
+
+    // 인라인 SVG 일러스트/아이콘
+    if (tag === 'svg') {
+      const svgNode = {
+        kind: 'SVG',
+        group: nextGroup,
+        name: getSemanticLayerName(el, width),
+        x,
+        y,
+        width: w,
+        height: h,
+        opacity: safeOpacity,
+        isAbsolute,
+        svgMarkup: el.outerHTML,
+      };
+      flatNodes.push(svgNode);
+      return svgNode;
+    }
+
+    // AI 생성 <img>(base64 data URL 등)
+    if (tag === 'img' && el.src && (el.src.startsWith('data:image/') || el.src.startsWith('http'))) {
+      const parentRadius = el.parentElement
+        ? parseFloat(win.getComputedStyle(el.parentElement).borderTopLeftRadius) || 0
+        : 0;
+      const effectiveRadius = Math.min(Math.max(radius, parentRadius), w / 2, h / 2);
+      const imgNode = {
+        kind: 'IMAGE',
+        group: nextGroup,
+        name: el.alt || getSemanticLayerName(el, width) || 'AI Image',
+        x,
+        y,
+        width: w,
+        height: h,
+        radius: Math.round(effectiveRadius * 10) / 10,
+        opacity: safeOpacity,
+        isAbsolute,
+        src: el.src,
+      };
+      flatNodes.push(imgNode);
+      return imgNode;
+    }
 
     const bgColor = parseRgba(style.backgroundColor);
     const gradient = parseLinearGradient(style.backgroundImage);
     const border = getBorderInfo(style);
     const shadow = parseBoxShadow(style.boxShadow);
-    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2);
-    const opacity = parseFloat(style.opacity);
 
-    // 배경, 그라데이션, 테두리, 그림자가 있는 박스는 RECTANGLE 노드로 기록 (루트 제외)
-    if (el !== rootEl && (bgColor || gradient || border || shadow)) {
-      elements.push({
+    // 박스 스타일이 없고 인라인 강조 텍스트(span/strong)만 섞인 제목/문장은 단일 Rich Text 노드로 병합
+    if (!isRoot && !bgColor && !gradient && !border && !shadow && canMergeInlineTextContainer(el, win)) {
+      const mergedText = buildRichTextNode(el, style, rootRect, doc, win, nextGroup);
+      if (mergedText) {
+        flatNodes.push(mergedText);
+        return mergedText;
+      }
+    }
+
+    if (!isRoot && (bgColor || gradient || border || shadow)) {
+      flatNodes.push({
         kind: 'RECT',
         group: nextGroup,
-        name: getLayerName(el),
+        name: getSemanticLayerName(el, width),
         x,
         y,
         width: w,
         height: h,
         radius: Math.round(radius * 10) / 10,
-        opacity: isNaN(opacity) ? 1 : opacity,
+        opacity: safeOpacity,
         fill: bgColor,
         gradient,
         border,
@@ -330,98 +910,147 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
       });
     }
 
-    // 인라인 SVG 아이콘이 있으면 raw SVG로 보존
-    if (tag === 'svg') {
-      elements.push({
-        kind: 'SVG',
-        group: nextGroup,
-        name: getLayerName(el),
-        x,
-        y,
-        width: w,
-        height: h,
-        svgMarkup: el.outerHTML,
-      });
-      return;
-    }
+    const children = [];
 
-    // AI 생성 <img>(base64 data URL 등)를 이미지 레이어로 보존
-    if (tag === 'img' && el.src && (el.src.startsWith('data:image/') || el.src.startsWith('http'))) {
-      const parentRadius = el.parentElement
-        ? parseFloat(win.getComputedStyle(el.parentElement).borderTopLeftRadius) || 0
-        : 0;
-      const effectiveRadius = Math.min(Math.max(radius, parentRadius), w / 2, h / 2);
-      elements.push({
-        kind: 'IMAGE',
-        group: nextGroup,
-        name: el.alt || getLayerName(el) || 'AI Image',
-        x,
-        y,
-        width: w,
-        height: h,
-        radius: Math.round(effectiveRadius * 10) / 10,
-        opacity: isNaN(opacity) ? 1 : opacity,
-        src: el.src,
-      });
-      return;
-    }
+    // 인라인 강조 텍스트가 배경/패딩이 있는 박스 안에 바로 들어있는 경우
+    if (!isRoot && (bgColor || gradient || border || shadow) && canMergeInlineTextContainer(el, win)) {
+      const mergedText = buildRichTextNode(el, style, rootRect, doc, win, nextGroup);
+      if (mergedText) {
+        mergedText.isAbsolute = false;
+        flatNodes.push(mergedText);
+        children.push(mergedText);
+      }
+    } else {
+      for (const child of el.childNodes) {
+        if (child.nodeType === 3) {
+          const lines = extractTextLines(doc, child, rootRect);
+          if (lines.length === 0) continue;
 
-    // 자식 노드 순회 (텍스트 노드 + 하위 엘리먼트)
-    for (const child of el.childNodes) {
-      if (child.nodeType === 3) {
-        const lines = extractTextLines(doc, child, rootRect);
-        if (lines.length === 0) continue;
+          const textColor = parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a', css: '#1a1a1a' };
+          const fontSize = parseFloat(style.fontSize) || 14;
+          const fontWeight = parseInt(style.fontWeight, 10) || 400;
+          const lineHeightPx = parseFloat(style.lineHeight) || fontSize * 1.4;
+          const letterSpacing = style.letterSpacing === 'normal' ? 0 : parseFloat(style.letterSpacing) || 0;
+          const textAlign = style.textAlign || 'left';
+          const strike = (style.textDecorationLine || style.textDecoration || '').includes('line-through');
 
-        const textColor = parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a', css: '#1a1a1a' };
-        const fontSize = parseFloat(style.fontSize) || 14;
-        const fontWeight = parseInt(style.fontWeight, 10) || 400;
-        const lineHeightPx = parseFloat(style.lineHeight) || fontSize * 1.4;
-        const letterSpacing = style.letterSpacing === 'normal' ? 0 : parseFloat(style.letterSpacing) || 0;
-        const textAlign = style.textAlign || 'left';
-        const strike = (style.textDecorationLine || style.textDecoration || '').includes('line-through');
+          const minX = Math.min(...lines.map((l) => l.x));
+          const minY = Math.min(...lines.map((l) => l.y));
+          const maxX = Math.max(...lines.map((l) => l.x + l.width));
+          const maxY = Math.max(...lines.map((l) => l.y + l.height));
 
-        // 전체 텍스트 블록 좌표
-        const minX = Math.min(...lines.map((l) => l.x));
-        const minY = Math.min(...lines.map((l) => l.y));
-        const maxX = Math.max(...lines.map((l) => l.x + l.width));
-        const maxY = Math.max(...lines.map((l) => l.y + l.height));
-
-        elements.push({
-          kind: 'TEXT',
-          group: nextGroup,
-          name: lines[0].text.slice(0, 28),
-          text: lines.map((l) => l.text).join('\n'),
-          lines,
-          x: Math.round(minX * 10) / 10,
-          y: Math.round(minY * 10) / 10,
-          width: Math.round((maxX - minX) * 10) / 10,
-          height: Math.round((maxY - minY) * 10) / 10,
-          fontSize: Math.round(fontSize * 10) / 10,
-          fontWeight,
-          lineHeight: Math.round(lineHeightPx * 10) / 10,
-          letterSpacing: Math.round(letterSpacing * 100) / 100,
-          textAlign,
-          color: textColor,
-          strikethrough: strike,
-          opacity: isNaN(opacity) ? 1 : opacity,
-        });
-      } else if (child.nodeType === 1) {
-        walk(child, nextGroup);
+          const textNode = {
+            kind: 'TEXT',
+            group: nextGroup,
+            name: lines[0].text.slice(0, 28),
+            text: lines.map((l) => l.text).join('\n'),
+            lines,
+            x: Math.round(minX * 10) / 10,
+            y: Math.round(minY * 10) / 10,
+            width: Math.round((maxX - minX) * 10) / 10,
+            height: Math.round((maxY - minY) * 10) / 10,
+            fontSize: Math.round(fontSize * 10) / 10,
+            fontWeight,
+            lineHeight: Math.round(lineHeightPx * 10) / 10,
+            letterSpacing: Math.round(letterSpacing * 100) / 100,
+            textAlign,
+            color: textColor,
+            strikethrough: strike,
+            opacity: safeOpacity,
+            isAbsolute: false,
+          };
+          flatNodes.push(textNode);
+          children.push(textNode);
+        } else if (child.nodeType === 1) {
+          const childNode = buildTreeNode(child, nextGroup, false);
+          if (childNode) children.push(childNode);
+        }
       }
     }
+
+    const overflowHidden =
+      style.overflow === 'hidden' || style.overflowX === 'hidden' || style.overflowY === 'hidden' || radius > 0;
+
+    return {
+      kind: 'FRAME',
+      group: nextGroup,
+      name: isRoot ? frameName : getSemanticLayerName(el, width),
+      keepContainer: isRoot || isNamedStructuralContainer(el),
+      x: isRoot ? 0 : x,
+      y: isRoot ? 0 : y,
+      width: isRoot ? width : w,
+      height: isRoot ? height : h,
+      radius: Math.round(radius * 10) / 10,
+      opacity: safeOpacity,
+      clipsContent: isRoot ? true : overflowHidden,
+      isAbsolute,
+      fill: isRoot ? rootBg : bgColor,
+      gradient: isRoot ? null : gradient,
+      border: isRoot ? null : border,
+      shadow: isRoot ? null : shadow,
+      layout: {
+        display: style.display,
+        flexDirection: style.flexDirection,
+        flexWrap: style.flexWrap,
+        justifyContent: style.justifyContent,
+        alignItems: style.alignItems,
+        rowGap: parseFloat(style.rowGap) || 0,
+        columnGap: parseFloat(style.columnGap) || 0,
+        padding: {
+          top: Math.round(parseFloat(style.paddingTop) || 0),
+          right: Math.round(parseFloat(style.paddingRight) || 0),
+          bottom: Math.round(parseFloat(style.paddingBottom) || 0),
+          left: Math.round(parseFloat(style.paddingLeft) || 0),
+        },
+      },
+      children,
+    };
   }
 
-  walk(rootEl, 'root');
+  let tree = buildTreeNode(rootEl, 'root', true);
+  tree = pruneTree(tree, true);
+  tree = inferAutoLayout(tree);
+  // 루트 페이지는 항상 세로 Auto Layout으로 고정 (섹션 추가/삭제 시 자동 리플로우)
+  if (tree && tree.kind === 'FRAME') {
+    tree.autoLayout = {
+      ...(tree.autoLayout || {}),
+      mode: 'VERTICAL',
+      itemSpacing: 0,
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+      primaryAxisAlignItems: 'MIN',
+      counterAxisAlignItems: 'CENTER',
+    };
+  }
+
+  const stats = countTreeStats(tree);
 
   return {
-    version: '1.0',
+    version: '2.0',
     generator: 'figma-event-studio',
     name: frameName,
     width,
     height,
     background: rootBg,
-    nodeCount: elements.length,
-    nodes: elements,
+    nodeCount: flatNodes.length,
+    stats,
+    tree,
+    nodes: flatNodes,
+  };
+}
+
+/**
+ * PC + MO 동시 Figma 플러그인 JSON 페이로드 생성
+ */
+export function buildCombinedPcMoPluginPayload(pcScene, moScene) {
+  return {
+    version: '2.0',
+    generator: 'figma-event-studio',
+    combined: true,
+    gap: 120,
+    frames: [pcScene, moScene],
   };
 }
 
@@ -448,7 +1077,9 @@ function gradientAngleToCoords(deg) {
 }
 
 /**
- * Figma에 바로 Cmd+V 붙여넣기 가능한 클린 네이티브 SVG 생성
+ * Figma에 바로 Cmd+V 붙여넣기 가능한 중첩 그룹(<g>) 네이티브 SVG 생성
+ * - scene.tree가 있으면 DOM 계층(Section -> Inner -> Grid -> Card -> Button) 그대로 중첩 <g>로 정리
+ * - 기존 flat scene(scene.nodes만 있는 경우)도 하위 호환 지원
  */
 function buildSceneInnerSvg(scene, idPrefix = '') {
   const defs = [];
@@ -456,140 +1087,178 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
   let gradCounter = 0;
   let shadowCounter = 0;
 
+  const emitRectBox = (n, indent, idOverride = null) => {
+    let fillAttr = 'none';
+    let fillOpacityAttr = '';
+
+    if (n.gradient && n.gradient.stops?.length >= 2) {
+      const gid = `${idPrefix}grad_${++gradCounter}`;
+      const coords = gradientAngleToCoords(n.gradient.angleDeg);
+      const stopsXml = n.gradient.stops
+        .map(
+          (s) =>
+            `<stop offset="${Math.round(s.position * 100)}%" stop-color="${s.color.hex}" stop-opacity="${s.color.a}" />`
+        )
+        .join('');
+      defs.push(
+        `    <linearGradient id="${gid}" x1="${coords.x1}" y1="${coords.y1}" x2="${coords.x2}" y2="${coords.y2}">${stopsXml}</linearGradient>`
+      );
+      fillAttr = `url(#${gid})`;
+    } else if (n.fill) {
+      fillAttr = n.fill.hex;
+      if (n.fill.a < 0.999) fillOpacityAttr = ` fill-opacity="${n.fill.a}"`;
+    }
+
+    let strokeAttrs = '';
+    if (n.border?.uniform) {
+      strokeAttrs = ` stroke="${n.border.color.hex}" stroke-width="${n.border.width}"${
+        n.border.color.a < 0.999 ? ` stroke-opacity="${n.border.color.a}"` : ''
+      }${n.border.dashed ? ' stroke-dasharray="6 4"' : ''}`;
+    }
+
+    let filterAttr = '';
+    if (n.shadow) {
+      const fid = `${idPrefix}shadow_${++shadowCounter}`;
+      defs.push(
+        `    <filter id="${fid}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="${n.shadow.offsetX}" dy="${n.shadow.offsetY}" stdDeviation="${Math.max(
+          0,
+          n.shadow.blur / 2
+        )}" flood-color="${n.shadow.color.hex}" flood-opacity="${n.shadow.color.a}" /></filter>`
+      );
+      filterAttr = ` filter="url(#${fid})"`;
+    }
+
+    const rxAttr = n.radius > 0 ? ` rx="${n.radius}" ry="${n.radius}"` : '';
+    const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+
+    body.push(
+      `${indent}<rect id="${escapeXml(idOverride || n.name)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
+    );
+
+    if (n.border && !n.border.uniform && n.border.sides) {
+      for (const s of n.border.sides) {
+        let x1 = n.x;
+        let y1 = n.y;
+        let x2 = n.x;
+        let y2 = n.y;
+        if (s.side === 'left') {
+          y2 = n.y + n.height;
+        } else if (s.side === 'right') {
+          x1 = n.x + n.width;
+          x2 = n.x + n.width;
+          y2 = n.y + n.height;
+        } else if (s.side === 'top') {
+          x2 = n.x + n.width;
+        } else if (s.side === 'bottom') {
+          y1 = n.y + n.height;
+          x2 = n.x + n.width;
+          y2 = n.y + n.height;
+        }
+        body.push(
+          `${indent}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s.color.hex}" stroke-width="${s.width}"${
+            s.dashed ? ' stroke-dasharray="6 4"' : ''
+          } />`
+        );
+      }
+    }
+  };
+
+  const emitLeaf = (n, indent) => {
+    if (n.kind === 'RECT') {
+      emitRectBox(n, indent);
+    } else if (n.kind === 'TEXT') {
+      const fontFamily = 'Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif';
+      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+      const decoAttr = n.strikethrough ? ' text-decoration="line-through"' : '';
+      const lsAttr = n.letterSpacing ? ` letter-spacing="${n.letterSpacing}"` : '';
+
+      for (const line of n.lines || []) {
+        const lineFs = line.fontSize || n.fontSize;
+        const lineFw = line.fontWeight || n.fontWeight;
+        const lineColor = line.color || n.color;
+        const baselineY = Math.round((line.y + lineFs * 0.86) * 10) / 10;
+        body.push(
+          `${indent}<text x="${Math.round(line.x * 10) / 10}" y="${baselineY}" fill="${lineColor.hex}"${
+            lineColor.a < 0.999 ? ` fill-opacity="${lineColor.a}"` : ''
+          } font-family="${fontFamily}" font-size="${lineFs}" font-weight="${lineFw}"${lsAttr}${decoAttr}${opAttr}>${escapeXml(
+            line.text
+          )}</text>`
+        );
+      }
+    } else if (n.kind === 'IMAGE' && n.src) {
+      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+      let clipAttr = '';
+      if (n.radius > 0) {
+        const cid = `${idPrefix}clip_${++gradCounter}`;
+        defs.push(
+          `    <clipPath id="${cid}"><rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.radius}" ry="${n.radius}" /></clipPath>`
+        );
+        clipAttr = ` clip-path="url(#${cid})"`;
+      }
+      body.push(
+        `${indent}<image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
+      );
+    } else if (n.kind === 'SVG' && n.svgMarkup) {
+      const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
+        const cleaned = attrs.replace(/\b(?:x|y|width|height)\s*=\s*["'][^"']*["']/gi, '').trim();
+        return `<svg x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" ${cleaned}>`;
+      });
+      body.push(`${indent}<g id="${escapeXml(n.name)}">${cleanInnerSvg}</g>`);
+    }
+  };
+
+  if (scene.tree && scene.tree.kind === 'FRAME') {
+    body.push(
+      `    <rect id="${idPrefix}Canvas_Background" x="0" y="0" width="${scene.width}" height="${scene.height}" fill="${scene.background.hex}" fill-opacity="${scene.background.a}" />`
+    );
+
+    const walkTreeSvg = (node, depth = 2) => {
+      const indent = '  '.repeat(depth);
+      if (node.kind !== 'FRAME') {
+        emitLeaf(node, indent);
+        return;
+      }
+
+      const hasBox = hasVisualBox(node);
+      const kids = node.children || [];
+      if (!hasBox && kids.length === 0) return;
+
+      // 시각적 박스만 있고 자식이 없으면 단일 rect로 출력
+      if (hasBox && kids.length === 0) {
+        emitRectBox(node, indent);
+        return;
+      }
+
+      body.push(`${indent}<g id="${escapeXml(node.name)}">`);
+      if (hasBox) {
+        emitRectBox(node, `${indent}  `, `${node.name} / BG`);
+      }
+      for (const child of kids) {
+        walkTreeSvg(child, depth + 1);
+      }
+      body.push(`${indent}</g>`);
+    };
+
+    for (const topChild of scene.tree.children || []) {
+      walkTreeSvg(topChild, 2);
+    }
+
+    return { defs, body };
+  }
+
+  // Fallback: flat scene.nodes 지원
   body.push(
     `    <rect id="${idPrefix}Canvas_Background" x="0" y="0" width="${scene.width}" height="${scene.height}" fill="${scene.background.hex}" fill-opacity="${scene.background.a}" />`
   );
-
-  // 섹션별 <g> 그룹화
   const groups = new Map();
-  for (const node of scene.nodes) {
+  for (const node of scene.nodes || []) {
     const gName = node.group || 'main';
     if (!groups.has(gName)) groups.set(gName, []);
     groups.get(gName).push(node);
   }
-
   for (const [groupName, nodes] of groups.entries()) {
     body.push(`    <g id="${escapeXml(idPrefix + groupName)}">`);
-
-    for (const n of nodes) {
-      if (n.kind === 'RECT') {
-        let fillAttr = 'none';
-        let fillOpacityAttr = '';
-
-        if (n.gradient) {
-          const gid = `${idPrefix}grad_${++gradCounter}`;
-          const coords = gradientAngleToCoords(n.gradient.angleDeg);
-          const stopsXml = n.gradient.stops
-            .map(
-              (s) =>
-                `<stop offset="${Math.round(s.position * 100)}%" stop-color="${s.color.hex}" stop-opacity="${s.color.a}" />`
-            )
-            .join('');
-          defs.push(
-            `    <linearGradient id="${gid}" x1="${coords.x1}" y1="${coords.y1}" x2="${coords.x2}" y2="${coords.y2}">${stopsXml}</linearGradient>`
-          );
-          fillAttr = `url(#${gid})`;
-        } else if (n.fill) {
-          fillAttr = n.fill.hex;
-          if (n.fill.a < 0.999) fillOpacityAttr = ` fill-opacity="${n.fill.a}"`;
-        }
-
-        let strokeAttrs = '';
-        if (n.border?.uniform) {
-          strokeAttrs = ` stroke="${n.border.color.hex}" stroke-width="${n.border.width}"${
-            n.border.color.a < 0.999 ? ` stroke-opacity="${n.border.color.a}"` : ''
-          }${n.border.dashed ? ' stroke-dasharray="6 4"' : ''}`;
-        }
-
-        let filterAttr = '';
-        if (n.shadow) {
-          const fid = `${idPrefix}shadow_${++shadowCounter}`;
-          defs.push(
-            `    <filter id="${fid}" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="${n.shadow.offsetX}" dy="${n.shadow.offsetY}" stdDeviation="${Math.max(
-              0,
-              n.shadow.blur / 2
-            )}" flood-color="${n.shadow.color.hex}" flood-opacity="${n.shadow.color.a}" /></filter>`
-          );
-          filterAttr = ` filter="url(#${fid})"`;
-        }
-
-        const rxAttr = n.radius > 0 ? ` rx="${n.radius}" ry="${n.radius}"` : '';
-        const opAttr = n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
-
-        body.push(
-          `      <rect id="${escapeXml(n.name)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
-        );
-
-        // 비균일 보더(예: 쿠폰 절취선 border-left: 2px dashed)는 <line>으로 표현
-        if (n.border && !n.border.uniform && n.border.sides) {
-          for (const s of n.border.sides) {
-            let x1 = n.x;
-            let y1 = n.y;
-            let x2 = n.x;
-            let y2 = n.y;
-            if (s.side === 'left') {
-              x2 = n.x;
-              y2 = n.y + n.height;
-            } else if (s.side === 'right') {
-              x1 = n.x + n.width;
-              x2 = n.x + n.width;
-              y2 = n.y + n.height;
-            } else if (s.side === 'top') {
-              x2 = n.x + n.width;
-              y2 = n.y;
-            } else if (s.side === 'bottom') {
-              y1 = n.y + n.height;
-              x2 = n.x + n.width;
-              y2 = n.y + n.height;
-            }
-            body.push(
-              `      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s.color.hex}" stroke-width="${s.width}"${
-                s.dashed ? ' stroke-dasharray="6 4"' : ''
-              } />`
-            );
-          }
-        }
-      } else if (n.kind === 'TEXT') {
-        const fontFamily = 'Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif';
-        const opAttr = n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
-        const decoAttr = n.strikethrough ? ' text-decoration="line-through"' : '';
-        const lsAttr = n.letterSpacing ? ` letter-spacing="${n.letterSpacing}"` : '';
-
-        for (const line of n.lines) {
-          const baselineY = Math.round((line.y + n.fontSize * 0.86) * 10) / 10;
-          body.push(
-            `      <text x="${Math.round(line.x * 10) / 10}" y="${baselineY}" fill="${n.color.hex}"${
-              n.color.a < 0.999 ? ` fill-opacity="${n.color.a}"` : ''
-            } font-family="${fontFamily}" font-size="${n.fontSize}" font-weight="${n.fontWeight}"${lsAttr}${decoAttr}${opAttr}>${escapeXml(
-              line.text
-            )}</text>`
-          );
-        }
-      } else if (n.kind === 'IMAGE' && n.src) {
-        const opAttr = n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
-        let clipAttr = '';
-        if (n.radius > 0) {
-          const cid = `${idPrefix}clip_${++gradCounter}`;
-          defs.push(
-            `    <clipPath id="${cid}"><rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.radius}" ry="${n.radius}" /></clipPath>`
-          );
-          clipAttr = ` clip-path="url(#${cid})"`;
-        }
-        body.push(
-          `      <image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
-        );
-      } else if (n.kind === 'SVG' && n.svgMarkup) {
-        // 인라인 SVG 일러스트(KV 그래픽, 제품 목업 등)도 피그마 편집 가능 벡터로 보존
-        const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
-          const cleaned = attrs
-            .replace(/\b(?:x|y|width|height)\s*=\s*["'][^"']*["']/gi, '')
-            .trim();
-          return `<svg x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" ${cleaned}>`;
-        });
-        body.push(`      <g id="${escapeXml(n.name)}">${cleanInnerSvg}</g>`);
-      }
-    }
-
+    for (const n of nodes) emitLeaf(n, '      ');
     body.push('    </g>');
   }
 

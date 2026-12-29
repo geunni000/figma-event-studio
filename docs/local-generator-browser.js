@@ -614,15 +614,15 @@ export function generateLocalEventPage({
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
-      background: ${theme.bg};
+      background: ${isPcBoxed ? '#FFFFFF' : theme.bg};
       color: ${theme.text};
       line-height: 1.45;
       letter-spacing: -0.02em;
       -webkit-font-smoothing: antialiased;
     }
-    .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
-    .ev-boxed-wrap { width: ${isPcBoxed ? `${innerW}px` : '100%'}; max-width: 100%; margin: 0 auto; overflow: hidden; }
-    .ev-inner { width: ${isPcBoxed ? '100%' : `${innerW}px`}; max-width: 100%; margin: 0 auto; padding: 0 60px; }
+    .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${isPcBoxed ? '#FFFFFF' : theme.bg}; overflow: hidden; }
+    .ev-boxed-wrap { width: ${isPcBoxed ? `${innerW}px` : '100%'}; max-width: ${isPcBoxed ? `${innerW}px` : '100%'}; margin: 0 auto; background: ${theme.bg}; overflow: hidden; }
+    .ev-inner { width: ${isPcBoxed ? '100%' : `${innerW}px`}; max-width: ${innerW}px; margin: 0 auto; padding: 0 60px; }
 
     /* Hero KV */
     .ev-hero {

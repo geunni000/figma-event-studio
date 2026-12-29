@@ -2,17 +2,18 @@ import {
   extractSceneGraph,
   buildFigmaSvg,
   buildCombinedPcMoFigmaSvg,
+  buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=9';
+} from './figma-bridge.js?v=11';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
   generateGeminiImageDirect,
-} from './client-engine.js?v=9';
-import { composeWithTdsComponents } from './tds-components.js?v=9';
-import { renderBlueprintToHtml } from './module-renderer.js?v=9';
+} from './client-engine.js?v=11';
+import { composeWithTdsComponents } from './tds-components.js?v=11';
+import { renderBlueprintToHtml } from './module-renderer.js?v=11';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
@@ -350,8 +351,15 @@ function applyZoom() {
 function updateSizeBadge() {
   const pcH = $('previewIframe')?.dataset?.contentHeight || '-';
   const moH = $('moPreviewIframe')?.dataset?.contentHeight || '-';
+  const pcCap = $('pcArtboardCaption');
+  if (pcCap) {
+    pcCap.textContent =
+      state.layoutMode === 'pc-boxed'
+        ? 'PC · 1180px 박스형 (KV 포함 전체 1180px · 좌우 여백 흰색)'
+        : 'PC · 1920px 풀배경 (배경 1920px · 콘텐츠 1180px / 실콘텐츠 1060px)';
+  }
   if (state.viewMode === 'both') {
-    $('canvasSizeInfo').textContent = `PC 1920×${pcH} · MO 720×${moH}`;
+    $('canvasSizeInfo').textContent = `PC ${state.layoutMode === 'pc-boxed' ? '1180박스' : '1920풀'}×${pcH} · MO 720×${moH}`;
   } else if (state.viewMode === 'mo') {
     $('canvasSizeInfo').textContent = `MO 720 × ${moH}px (좌우 40px)`;
   } else {
@@ -486,12 +494,21 @@ function refreshFigmaScenePreview() {
     const suffix = state.viewMode === 'mo' ? ' (MO 720)' : ' (PC 1920)';
     const scene = extractSceneGraph(iframe, state.currentTitle + suffix);
     state.lastScene = scene;
-    const rectCount = scene.nodes.filter((n) => n.kind === 'RECT').length;
-    const textCount = scene.nodes.filter((n) => n.kind === 'TEXT').length;
-    const imgCount = scene.nodes.filter((n) => n.kind === 'IMAGE').length;
+    const stats = scene.stats || {};
+    const alCount = stats.autoLayouts || 0;
+    const frameCount = stats.frames || scene.nodes.filter((n) => n.kind === 'RECT').length;
+    const textCount = stats.texts || scene.nodes.filter((n) => n.kind === 'TEXT').length;
+    const imgCount = stats.images || scene.nodes.filter((n) => n.kind === 'IMAGE').length;
     const imgSuffix = imgCount > 0 ? ` · AI 이미지 ${imgCount}개` : '';
-    $('figmaLayerStats').textContent = `${state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'} 프레임 ${scene.width}×${scene.height}px · 박스 ${rectCount}개 · 텍스트 ${textCount}개${imgSuffix}`;
-    $('figmaJsonPreview').textContent = JSON.stringify(scene, null, 2);
+    $('figmaLayerStats').textContent = `${
+      state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'
+    } 프레임 ${scene.width}×${scene.height}px · 오토레이아웃 ${alCount}개 · 그룹/프레임 ${frameCount}개 · 텍스트 ${textCount}개${imgSuffix}`;
+    const previewSafe = JSON.stringify(
+      { version: scene.version, name: scene.name, width: scene.width, height: scene.height, stats: scene.stats, tree: scene.tree },
+      (k, v) => (k === 'src' && typeof v === 'string' && v.startsWith('data:image/') ? `${v.slice(0, 48)}... (${Math.round(v.length / 1024)}KB)` : v),
+      2
+    );
+    $('figmaJsonPreview').textContent = previewSafe;
     return scene;
   } catch (err) {
     $('figmaLayerStats').textContent = err.message;
@@ -925,13 +942,28 @@ function importProjectFile(file) {
 }
 
 async function copyForFigmaPluginJson() {
+  if (state.viewMode === 'both') {
+    const pcScene = extractSceneGraph($('previewIframe'), `${state.currentTitle} (PC 1920)`);
+    const moScene = extractSceneGraph($('moPreviewIframe'), `${state.currentTitle} (MO 720)`);
+    const combined = buildCombinedPcMoPluginPayload(pcScene, moScene);
+    await navigator.clipboard.writeText(JSON.stringify(combined));
+    const totalAl = (pcScene.stats?.autoLayouts || 0) + (moScene.stats?.autoLayouts || 0);
+    showToast(
+      `✅ PC+MO 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${totalAl}개) Figma 플러그인에 붙여넣으세요.`,
+      4800
+    );
+    return;
+  }
   const scene = refreshFigmaScenePreview();
   if (!scene) {
     showToast('먼저 이벤트 페이지를 생성해주세요.');
     return;
   }
   await navigator.clipboard.writeText(JSON.stringify(scene));
-  showToast('✅ Figma 플러그인 JSON 복사 완료! Figma 플러그인에 붙여넣어 네이티브 프레임을 생성하세요.', 4500);
+  showToast(
+    `✅ 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${scene.stats?.autoLayouts || 0}개) Figma 플러그인에 붙여넣으세요.`,
+    4800
+  );
 }
 
 async function copyHtmlCode() {
@@ -1097,14 +1129,14 @@ async function init() {
     });
     refDropzone.addEventListener('dragover', (e) => {
       e.preventDefault();
-      refDropzone.classList.add('dragover');
+      refDropzone.classList.add('is-dragover');
     });
     refDropzone.addEventListener('dragleave', () => {
-      refDropzone.classList.remove('dragover');
+      refDropzone.classList.remove('is-dragover');
     });
     refDropzone.addEventListener('drop', (e) => {
       e.preventDefault();
-      refDropzone.classList.remove('dragover');
+      refDropzone.classList.remove('is-dragover');
       const f = e.dataTransfer?.files?.[0];
       if (f) setReferenceImageFile(f);
     });
@@ -1186,6 +1218,10 @@ async function init() {
     document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.layoutMode = btn.dataset.mode || 'pc-full';
+    // MO 단일 보기 중이었다면 PC 뷰로 자동 전환해 1920 <-> 1180 변화를 바로 확인
+    if (state.viewMode === 'mo') {
+      setViewMode('pc');
+    }
     if (state.currentBlueprint) {
       const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
         layoutMode: state.layoutMode,
@@ -1195,6 +1231,12 @@ async function init() {
     } else if (state.rawBodyHtml || state.currentHtml) {
       renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
     }
+    updateSizeBadge();
+    showToast(
+      state.layoutMode === 'pc-boxed'
+        ? '📦 PC 1180 박스형 적용 완료 (KV 포함 전체 1180px 고정)'
+        : '🖥️ PC 1920 풀배경 적용 완료 (배경 1920px · 콘텐츠 1180px)'
+    );
   });
 
   function setViewMode(nextMode) {

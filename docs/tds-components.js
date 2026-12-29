@@ -389,7 +389,9 @@ export function composeWithTdsComponents(
     .replace(/<!--TDS_SHELL_STYLE_START-->[\s\S]*?<!--TDS_SHELL_STYLE_END-->/g, '')
     .replace(/<!--TDS_GNB_START-->[\s\S]*?<!--TDS_GNB_END-->/g, '')
     .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
-    .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '');
+    .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '')
+    .replace(/<!--TDS_STAGE_OPEN--><div class="tds-event-stage[^"]*">/g, '')
+    .replace(/<\/div><!--TDS_STAGE_CLOSE-->/g, '');
 
   // 공식 TDS 유의사항이 켜져 있으면 로컬 생성기/AI의 중복 유의사항 섹션 숨김 처리
   const hideBodyNoticeCss = includeNotice
@@ -397,14 +399,22 @@ export function composeWithTdsComponents(
     : '';
 
   // PC 1920 풀배경 <-> 1180 박스형 및 MO 720 자동 변환 안전 보정 (AI 재호출 없이 즉시 전환)
+  // 1180 박스형일 때는 KV(header) 포함 모든 이벤트 섹션이 1180px 안에 들어가고 바깥 여백은 #FFFFFF로 고정
   const layoutOverrideCss = isMobile
     ? `.ev-page { max-width: 720px !important; }
-.ev-boxed-wrap { width: 100% !important; }
+.tds-event-stage, .ev-boxed-wrap { width: 100% !important; max-width: 720px !important; margin: 0 auto !important; }
 .ev-inner { width: 100% !important; max-width: 720px !important; padding-left: 40px !important; padding-right: 40px !important; box-sizing: border-box !important; }`
     : isPcBoxed
-    ? `.ev-boxed-wrap { width: 1180px !important; max-width: 100% !important; margin: 0 auto !important; }
+    ? `html, body, .ev-page { background: #FFFFFF !important; }
+.tds-event-stage { width: 1180px !important; max-width: 1180px !important; margin-left: auto !important; margin-right: auto !important; overflow: hidden !important; box-sizing: border-box !important; }
+.tds-event-stage > *,
+.ev-boxed-wrap { width: 100% !important; max-width: 1180px !important; margin-left: auto !important; margin-right: auto !important; overflow: hidden !important; box-sizing: border-box !important; }
+.ev-boxed-wrap > header,
+.ev-boxed-wrap > section,
+.tds-event-stage > header,
+.tds-event-stage > section { width: 100% !important; max-width: 1180px !important; margin-left: auto !important; margin-right: auto !important; box-sizing: border-box !important; }
 .ev-inner { width: 100% !important; max-width: 1180px !important; padding-left: 60px !important; padding-right: 60px !important; box-sizing: border-box !important; }`
-    : `.ev-boxed-wrap { width: 100% !important; }
+    : `.tds-event-stage, .ev-boxed-wrap { width: 100% !important; max-width: 1920px !important; margin-left: auto !important; margin-right: auto !important; }
 .ev-inner { width: 1180px !important; max-width: 100% !important; margin: 0 auto !important; padding-left: 60px !important; padding-right: 60px !important; box-sizing: border-box !important; }`;
 
   const styleBlock = `<!--TDS_SHELL_STYLE_START--><style>${buildTdsShellCss(isMobile)}\n${layoutOverrideCss}\n${hideBodyNoticeCss}</style><!--TDS_SHELL_STYLE_END-->`;
@@ -415,17 +425,13 @@ export function composeWithTdsComponents(
   }
 
   const hasEvPageMain = /<main\b[^>]*class=["'][^"']*ev-page[^"']*["'][^>]*>/i.test(html) && /<\/main>/i.test(html);
+  const stageClass = isMobile ? 'tds-stage-mo' : isPcBoxed ? 'tds-stage-boxed' : 'tds-stage-full';
+  const stageOpen = `<!--TDS_STAGE_OPEN--><div class="tds-event-stage ${stageClass}">`;
+  const stageClose = `</div><!--TDS_STAGE_CLOSE-->`;
 
-  if (includeGnb) {
-    const gnbBlock = `<!--TDS_GNB_START-->${buildTdsGnbHtml({ isMobile, eventTitle: resolvedTitle })}<!--TDS_GNB_END-->`;
-    if (hasEvPageMain) {
-      html = html.replace(/<main\b[^>]*class=["'][^"']*ev-page[^"']*["'][^>]*>/i, (m) => `${m}\n${gnbBlock}\n`);
-    } else if (/<body[^>]*>/i.test(html)) {
-      html = html.replace(/<body[^>]*>/i, (m) => `${m}\n${gnbBlock}\n`);
-    } else {
-      html = `${gnbBlock}\n${html}`;
-    }
-  }
+  const gnbBlock = includeGnb
+    ? `<!--TDS_GNB_START-->${buildTdsGnbHtml({ isMobile, eventTitle: resolvedTitle })}<!--TDS_GNB_END-->\n`
+    : '';
 
   const bottomBlocks = [];
   if (includeNotice) {
@@ -434,17 +440,18 @@ export function composeWithTdsComponents(
   if (includeFooter) {
     bottomBlocks.push(`<!--TDS_FOOTER_START-->${buildTdsFooterHtml({ isMobile })}<!--TDS_FOOTER_END-->`);
   }
+  const bottomJoined = bottomBlocks.length > 0 ? `\n${bottomBlocks.join('\n')}` : '';
 
-  if (bottomBlocks.length > 0) {
-    const bottomJoined = bottomBlocks.join('\n');
-    if (hasEvPageMain) {
-      const lastMainIdx = html.lastIndexOf('</main>');
-      html = `${html.slice(0, lastMainIdx)}\n${bottomJoined}\n${html.slice(lastMainIdx)}`;
-    } else if (html.includes('</body>')) {
-      html = html.replace('</body>', `\n${bottomJoined}\n</body>`);
-    } else {
-      html = `${html}\n${bottomJoined}`;
-    }
+  if (hasEvPageMain) {
+    html = html.replace(/<main\b[^>]*class=["'][^"']*ev-page[^"']*["'][^>]*>/i, (m) => `${m}\n${gnbBlock}${stageOpen}\n`);
+    const lastMainIdx = html.lastIndexOf('</main>');
+    html = `${html.slice(0, lastMainIdx)}\n${stageClose}${bottomJoined}\n${html.slice(lastMainIdx)}`;
+  } else if (/<body[^>]*>/i.test(html) && html.includes('</body>')) {
+    html = html.replace(/<body[^>]*>/i, (m) => `${m}\n${gnbBlock}${stageOpen}\n`);
+    const lastBodyIdx = html.lastIndexOf('</body>');
+    html = `${html.slice(0, lastBodyIdx)}\n${stageClose}${bottomJoined}\n${html.slice(lastBodyIdx)}`;
+  } else {
+    html = `${gnbBlock}${stageOpen}\n${html}\n${stageClose}${bottomJoined}`;
   }
 
   return html;

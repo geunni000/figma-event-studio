@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,15 +21,15 @@
       </div>
 
       <div class="topbar-actions">
-        <button id="btnCopyFigmaSvg" class="btn btn-figma" disabled title="SVG를 클립보드에 복사합니다. Figma 웹/앱 캔버스에서 Cmd+V 하면 편집 가능한 프레임/레이어로 생성됩니다.">
+        <button id="btnCopyFigmaSvg" class="btn btn-figma" disabled title="섹션·그리드·카드·버튼이 중첩 그룹으로 정리된 SVG를 복사합니다. Figma 웹/앱에서 Cmd+V 하세요.">
           <span class="btn-dot"></span>
           Figma에 바로 복사 (Cmd+V)
         </button>
-        <button id="btnDownloadSvg" class="btn btn-secondary" disabled title="Figma 웹 캔버스에 드래그 앤 드롭하거나 보관할 수 있는 편집 가능 SVG 파일을 저장합니다.">
+        <button id="btnDownloadSvg" class="btn btn-secondary" disabled title="Figma 웹 캔버스에 드래그 앤 드롭하거나 보관할 수 있는 계층 그룹 SVG 파일을 저장합니다.">
           SVG 저장
         </button>
-        <button id="btnCopyFigmaJson" class="btn btn-ghost" disabled title="Figma 데스크톱 플러그인에 붙여넣어 네이티브 프레임으로 생성하는 JSON을 복사합니다.">
-          플러그인 JSON
+        <button id="btnCopyFigmaJson" class="btn btn-ghost" disabled title="Figma 데스크톱 플러그인에 붙여넣어 진짜 네이티브 Auto Layout 프레임을 생성하는 JSON을 복사합니다.">
+          오토레이아웃 JSON
         </button>
         <div class="divider-v"></div>
         <button id="btnCopyHtml" class="btn btn-ghost" disabled>HTML 복사</button>
@@ -290,7 +290,7 @@
             <div id="canvasRow" class="canvas-row">
               <!-- PC 1920 Artboard -->
               <div id="pcArtboardCol" class="artboard-col">
-                <div class="artboard-caption">PC · 1920px (콘텐츠 1180px / 실콘텐츠 1060px)</div>
+                <div id="pcArtboardCaption" class="artboard-caption">PC · 1920px 풀배경 (콘텐츠 1180px / 실콘텐츠 1060px)</div>
                 <div id="canvasZoomBox" class="canvas-zoom-box">
                   <div id="canvasScaler" class="canvas-scaler">
                     <div id="contentGuideOverlay" class="content-guide-overlay hidden" aria-hidden="true">
@@ -340,13 +340,13 @@
             <div class="guide-cards">
               <div class="guide-card">
                 <div class="guide-tag">방법 1 · Figma 웹 &amp; 앱 모두 즉시</div>
-                <strong>SVG 바로 붙여넣기 (Cmd + V) 또는 드래그앤드롭</strong>
-                <p>상단 <code>Figma에 바로 복사 (Cmd+V)</code> 클릭 후 Figma 웹/앱 캔버스에서 <code>Cmd + V</code>를 누르거나, <code>SVG 저장</code> 후 캔버스에 드래그 앤 드롭하면 섹션 그룹·그라데이션·텍스트가 편집 가능 레이어로 생성됩니다.</p>
+                <strong>계층 그룹 SVG 붙여넣기 (Cmd + V)</strong>
+                <p>상단 <code>Figma에 바로 복사 (Cmd+V)</code> 클릭 후 Figma에서 <code>Cmd + V</code> 하면 <code>Section → Inner(1180) → Grid → Card → Button</code> 중첩 그룹으로 정리되어 들어갑니다. 카드/섹션을 선택해 <code>Shift + A</code>를 누르면 바로 오토레이아웃이 됩니다.</p>
               </div>
               <div class="guide-card">
-                <div class="guide-tag">방법 2 · Figma 데스크톱 전용 네이티브 프레임</div>
-                <strong>동봉된 Companion Figma Plugin 사용</strong>
-                <p>Figma 데스크톱 → <code>Plugins &gt; Development &gt; Import plugin from manifest...</code>에서 이 프로젝트의 <code>figma-plugin/manifest.json</code>을 1회 등록한 뒤, <code>플러그인 JSON</code> 복사 후 붙여넣기하면 네이티브 Frame·Text·Shadow로 완벽하게 생성됩니다.</p>
+                <div class="guide-tag">방법 2 · 진짜 네이티브 Auto Layout 자동 생성</div>
+                <strong>동봉된 Companion Figma Plugin (v2 Auto Layout)</strong>
+                <p>Figma 데스크톱 → <code>Plugins &gt; Development &gt; Import plugin from manifest...</code>에서 <code>figma-plugin/manifest.json</code>을 1회 등록한 뒤, <code>오토레이아웃 JSON</code>을 붙여넣으면 Vertical/Horizontal Auto Layout · Gap · Padding · Rich Text가 그대로 생성됩니다.</p>
               </div>
             </div>
           </div>
@@ -422,6 +422,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=11"></script>
 </body>
 </html>

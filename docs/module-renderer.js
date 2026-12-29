@@ -455,15 +455,15 @@ export function renderBlueprintToHtml(blueprint, { layoutMode = 'pc-full', image
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
-      background: ${t.bg};
+      background: ${isPcBoxed ? '#FFFFFF' : t.bg};
       color: ${t.text};
       line-height: 1.45;
       letter-spacing: -0.02em;
       -webkit-font-smoothing: antialiased;
     }
-    .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${t.bg}; overflow: hidden; }
-    .ev-boxed-wrap { width: ${isPcBoxed ? '1180px' : '100%'}; max-width: 100%; margin: 0 auto; overflow: hidden; }
-    .ev-inner { width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 100%; margin: 0 auto; padding: 0 60px; }
+    .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${isPcBoxed ? '#FFFFFF' : t.bg}; overflow: hidden; }
+    .ev-boxed-wrap { width: ${isPcBoxed ? '1180px' : '100%'}; max-width: ${isPcBoxed ? '1180px' : '100%'}; margin: 0 auto; background: ${t.bg}; overflow: hidden; }
+    .ev-inner { width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 1180px; margin: 0 auto; padding: 0 60px; }
 
     /* === HERO VARIANTS === */
     .m-hero { width: 100%; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; position: relative; overflow: hidden; }
