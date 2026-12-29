@@ -3,17 +3,19 @@ import {
   buildFigmaSvg,
   buildCombinedPcMoFigmaSvg,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=8';
+} from './figma-bridge.js?v=9';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   callAiClientDirect,
-} from './client-engine.js?v=8';
-import { composeWithTdsComponents } from './tds-components.js?v=8';
+  generateGeminiImageDirect,
+} from './client-engine.js?v=9';
+import { composeWithTdsComponents } from './tds-components.js?v=9';
+import { renderBlueprintToHtml } from './module-renderer.js?v=9';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v7';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 
 const state = {
@@ -28,6 +30,8 @@ const state = {
   includeGnb: true,
   includeNotice: true,
   includeFooter: true,
+  generateAiImages: true,
+  referenceImageDataUrl: null,
   zoom: 'fit',
   showGuide: true,
   mood: 'AI 자유 제안',
@@ -36,6 +40,8 @@ const state = {
   currentPcHtml: '',
   currentMoHtml: '',
   currentConcept: null,
+  currentBlueprint: null,
+  currentImages: {},
   currentEngine: 'local',
   currentTitle: 'AI Event Promotion',
   previewImageUrl: null,
@@ -78,6 +84,7 @@ function getCurrentProjectSnapshot() {
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
+    blueprint: state.currentBlueprint,
     engine: state.currentEngine,
     html: state.rawBodyHtml || state.currentHtml,
   };
@@ -112,6 +119,8 @@ function applyProjectSnapshot(snap, silent = false) {
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
+  state.currentBlueprint = snap.blueprint || null;
+  state.currentImages = {};
 
   $('figmaUrlInput').value = snap.figmaUrl || '';
   $('specTextarea').value = snap.specText || '';
@@ -202,6 +211,7 @@ function saveSettings(next) {
   state.settings = next;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   updateEngineStatusUi();
+  setExportEnabled(Boolean(state.currentHtml));
 }
 
 let toastTimer = null;
@@ -243,6 +253,15 @@ function setExportEnabled(enabled) {
   $('btnDownloadPng').disabled = !enabled;
   $('btnExportProject').disabled = !enabled;
   $('btnRefine').disabled = !enabled;
+  const regenBtn = $('btnRegenKvImage');
+  if (regenBtn) {
+    const canGenImg =
+      enabled &&
+      Boolean(state.currentBlueprint) &&
+      (state.settings.provider === 'gemini' ||
+        (state.backendAvailable && Boolean(state.serverDefaults?.hasGeminiKey)));
+    regenBtn.disabled = !canGenImg;
+  }
 }
 
 function getEffectiveZoomFor(targetW, isBoth = false) {
@@ -469,7 +488,9 @@ function refreshFigmaScenePreview() {
     state.lastScene = scene;
     const rectCount = scene.nodes.filter((n) => n.kind === 'RECT').length;
     const textCount = scene.nodes.filter((n) => n.kind === 'TEXT').length;
-    $('figmaLayerStats').textContent = `${state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'} 프레임 ${scene.width}×${scene.height}px · 박스 ${rectCount}개 · 텍스트 ${textCount}개`;
+    const imgCount = scene.nodes.filter((n) => n.kind === 'IMAGE').length;
+    const imgSuffix = imgCount > 0 ? ` · AI 이미지 ${imgCount}개` : '';
+    $('figmaLayerStats').textContent = `${state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'} 프레임 ${scene.width}×${scene.height}px · 박스 ${rectCount}개 · 텍스트 ${textCount}개${imgSuffix}`;
     $('figmaJsonPreview').textContent = JSON.stringify(scene, null, 2);
     return scene;
   } catch (err) {
@@ -541,6 +562,52 @@ async function fetchFigmaLink() {
   }
 }
 
+function setReferenceImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) {
+    showToast('이미지 파일(PNG, JPG, WebP)만 첨부할 수 있습니다.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 1024;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      const compressed = canvas.toDataURL('image/jpeg', 0.84);
+      state.referenceImageDataUrl = compressed;
+      const thumb = $('refThumbImg');
+      if (thumb) thumb.src = compressed;
+      $('refEmptyView')?.classList.add('hidden');
+      $('refPreviewView')?.classList.remove('hidden');
+      showToast('🎨 레퍼런스 이미지 첨부 완료! 색감과 무드를 맞춰 생성합니다.');
+    };
+    img.onerror = () => showToast('레퍼런스 이미지를 읽지 못했습니다.');
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearReferenceImage() {
+  state.referenceImageDataUrl = null;
+  const thumb = $('refThumbImg');
+  if (thumb) thumb.src = '';
+  $('refPreviewView')?.classList.add('hidden');
+  $('refEmptyView')?.classList.remove('hidden');
+  const input = $('refFileInput');
+  if (input) input.value = '';
+}
+
 async function generatePage() {
   const specText = $('specTextarea').value.trim();
   if (!specText) {
@@ -551,7 +618,10 @@ async function generatePage() {
   const btn = $('btnGenerate');
   const txt = $('generateBtnText');
   btn.disabled = true;
-  txt.textContent = '⏳ 기획서 분석 및 화면 생성 중...';
+  const wantsImg = Boolean(state.generateAiImages && state.settings.provider === 'gemini');
+  txt.textContent = wantsImg
+    ? '⏳ 1/2단계: 기획서 분석 & 모듈 설계 중...'
+    : '⏳ 기획서 분석 및 화면 생성 중...';
 
   try {
     let data;
@@ -571,6 +641,8 @@ async function generatePage() {
           layoutMode: state.layoutMode,
           priority: state.priority,
           previewImageUrl: state.previewImageUrl,
+          referenceImageDataUrl: state.referenceImageDataUrl,
+          generateAiImages: state.generateAiImages,
         }),
       });
       data = await res.json();
@@ -588,13 +660,26 @@ async function generatePage() {
         layoutMode: state.layoutMode,
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
+        referenceImageDataUrl: state.referenceImageDataUrl,
+        generateAiImages: state.generateAiImages,
+        onProgress: (msg) => {
+          txt.textContent = `⏳ ${msg}`;
+        },
       });
     }
 
+    state.currentBlueprint = data.blueprint || null;
+    state.currentImages = data.images || {};
     renderConceptBanner(data.concept, data.engine);
     renderHtmlInPreview(data.html);
     switchTab('preview');
-    showToast('이벤트 페이지 생성 완료! 상단에서 Figma로 바로 복사할 수 있습니다.');
+    if (data.imageStatus === 'generated') {
+      showToast('✨ AI 3D 키비주얼 이미지 + 에이전시 모듈 화면 생성 완료! 상단에서 Figma로 바로 복사하세요.', 4600);
+    } else if (data.imageStatus === 'fallback_svg') {
+      showToast('✨ 화면 생성 완료! (AI 이미지 생성 제한으로 벡터 아트워크로 대체되었습니다)', 4500);
+    } else {
+      showToast('이벤트 페이지 생성 완료! 상단에서 Figma로 바로 복사할 수 있습니다.');
+    }
   } catch (err) {
     showToast(`생성 오류: ${err.message}`, 4500);
   } finally {
@@ -625,12 +710,16 @@ async function refinePage() {
           apiKey: state.settings.apiKey,
           model: state.settings.model,
           currentHtml: state.rawBodyHtml || state.currentHtml,
+          currentBlueprint: state.currentBlueprint,
+          currentImages: state.currentImages,
           specText: $('specTextarea').value.trim(),
           instruction,
           canvasWidth: 1920,
           contentWidth: 1180,
           layoutMode: state.layoutMode,
           priority: state.priority,
+          referenceImageDataUrl: state.referenceImageDataUrl,
+          generateAiImages: state.generateAiImages,
         }),
       });
       data = await res.json();
@@ -641,6 +730,8 @@ async function refinePage() {
         apiKey: state.settings.apiKey,
         model: state.settings.model,
         currentHtml: state.rawBodyHtml || state.currentHtml,
+        currentBlueprint: state.currentBlueprint,
+        currentImages: state.currentImages,
         specText: $('specTextarea').value.trim(),
         instruction,
         canvasWidth: 1920,
@@ -648,9 +739,16 @@ async function refinePage() {
         layoutMode: state.layoutMode,
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
+        referenceImageDataUrl: state.referenceImageDataUrl,
+        generateAiImages: state.generateAiImages,
+        onProgress: (msg) => {
+          btn.textContent = msg.includes('2/2') ? '이미지 렌더 중...' : '반영 중...';
+        },
       });
     }
 
+    if (data.blueprint) state.currentBlueprint = data.blueprint;
+    if (data.images) state.currentImages = data.images;
     renderConceptBanner(data.concept, data.engine);
     renderHtmlInPreview(data.html);
     $('refineInput').value = '';
@@ -660,6 +758,63 @@ async function refinePage() {
   } finally {
     btn.disabled = false;
     btn.textContent = '수정 반영';
+  }
+}
+
+async function regenerateKvImageOnly() {
+  if (!state.currentBlueprint) {
+    showToast('먼저 AI 모드로 기획전 화면을 생성해주세요.');
+    return;
+  }
+  const prompt =
+    state.currentBlueprint.imagePrompts?.kv ||
+    `High-end studio 3D commercial product visual for ${state.currentTitle}, vibrant lighting, clean background`;
+  const variationPrompt = `${prompt}, fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
+
+  const btn = $('btnRegenKvImage');
+  btn.disabled = true;
+  const prevLabel = btn.textContent;
+  btn.textContent = '🎨 KV 생성 중...';
+
+  try {
+    let dataUrl = null;
+    if (state.backendAvailable) {
+      const res = await fetch('./api/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          apiKey: state.settings.apiKey,
+          prompt: variationPrompt,
+          referenceImageDataUrl: state.referenceImageDataUrl,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'KV 이미지 생성에 실패했습니다.');
+      dataUrl = json.dataUrl;
+    } else {
+      dataUrl = await generateGeminiImageDirect({
+        apiKey: state.settings.apiKey,
+        prompt: variationPrompt,
+        referenceImageDataUrl: state.referenceImageDataUrl,
+      });
+    }
+
+    if (!dataUrl) {
+      throw new Error('Gemini 이미지 생성 응답이 비어 있습니다. API 키 권한/할당량을 확인해주세요.');
+    }
+
+    state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
+    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
+      layoutMode: state.layoutMode,
+      images: state.currentImages,
+    });
+    renderHtmlInPreview(nextHtml);
+    showToast('🎨 새 AI 3D 키비주얼 이미지가 적용되었습니다! 레이아웃과 카피는 그대로 유지됩니다.');
+  } catch (err) {
+    showToast(`KV 이미지 생성 오류: ${err.message}`, 4500);
+  } finally {
+    btn.textContent = prevLabel;
+    setExportEnabled(Boolean(state.currentHtml));
   }
 }
 
@@ -922,6 +1077,57 @@ async function init() {
 
   $('btnGenerate').addEventListener('click', generatePage);
   $('btnRefine').addEventListener('click', refinePage);
+  $('btnRegenKvImage')?.addEventListener('click', regenerateKvImageOnly);
+  $('chkAiImages')?.addEventListener('change', (e) => {
+    state.generateAiImages = Boolean(e.target.checked);
+  });
+
+  // 스타일 레퍼런스 이미지 (클릭 / 드래그 / Cmd+V 붙여넣기)
+  const refDropzone = $('refDropzone');
+  const refFileInput = $('refFileInput');
+  if (refDropzone && refFileInput) {
+    refDropzone.addEventListener('click', (e) => {
+      if (e.target.closest('#btnRemoveRef')) return;
+      refFileInput.click();
+    });
+    refFileInput.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) setReferenceImageFile(f);
+      e.target.value = '';
+    });
+    refDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      refDropzone.classList.add('dragover');
+    });
+    refDropzone.addEventListener('dragleave', () => {
+      refDropzone.classList.remove('dragover');
+    });
+    refDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      refDropzone.classList.remove('dragover');
+      const f = e.dataTransfer?.files?.[0];
+      if (f) setReferenceImageFile(f);
+    });
+  }
+  $('btnRemoveRef')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    clearReferenceImage();
+    showToast('레퍼런스 이미지를 제거했습니다.');
+  });
+  window.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) {
+          e.preventDefault();
+          setReferenceImageFile(f);
+        }
+        break;
+      }
+    }
+  });
   $('refineInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !$('btnRefine').disabled) refinePage();
   });
@@ -980,7 +1186,13 @@ async function init() {
     document.querySelectorAll('#widthSegment .seg-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.layoutMode = btn.dataset.mode || 'pc-full';
-    if (state.rawBodyHtml || state.currentHtml) {
+    if (state.currentBlueprint) {
+      const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
+        layoutMode: state.layoutMode,
+        images: state.currentImages,
+      });
+      renderHtmlInPreview(nextHtml);
+    } else if (state.rawBodyHtml || state.currentHtml) {
       renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
     }
   });

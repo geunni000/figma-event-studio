@@ -1,11 +1,12 @@
 /**
  * 브라우저 단독 실행 엔진 (GitHub Pages 정적 배포용)
- * - lib/local-generator.mjs & lib/ai-designer.mjs와 동일한 T 다이렉트샵 실무 퀄리티 프롬프트 및 비주얼 엔진
- * - Figma REST API (텍스트 계층 + 코멘트 + 프레임 썸네일 이미지) 직접 연동
- * - Gemini 2.5 Pro / Flash 멀티모달(이미지+텍스트) 및 maxOutputTokens: 16384 지원
+ * - 1단계: 기획서 + 피그마 썸네일 + 레퍼런스 무드보드 이미지 → T 다이렉트샵 실무 섹션 모듈 설계도(Blueprint JSON)
+ * - 2단계: Gemini Image API(gemini-2.5-flash-image / Imagen 폴백)로 텍스트 없는 고화질 3D KV·피처 이미지 생성
+ * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=9';
+import { renderBlueprintToHtml } from './module-renderer.js?v=9';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -72,7 +73,6 @@ export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
 
   const targetNodeId = target.id || nodeId;
 
-  // 코멘트와 프레임 썸네일도 함께 추출
   const [commentsRes, imgRes] = await Promise.allSettled([
     fetch(`https://api.figma.com/v1/files/${fileKey}/comments`, { headers }).then((r) => (r.ok ? r.json() : null)),
     targetNodeId
@@ -122,54 +122,82 @@ export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
   };
 }
 
-function buildClientArtDirectorPrompt(layoutMode = 'pc-full', priority = 'pc') {
-  const isPcBoxed = layoutMode === 'pc-boxed';
-  const priorityNote =
-    priority === 'mo'
-      ? '이번 작업은 [모바일 720 우선]입니다. 모바일 720px에서의 임팩트·수직 리듬·터치 CTA를 최우선으로 설계하되, PC 1920(콘텐츠 1180)에서도 동일한 요소가 웅장하게 확장되도록 단일 반응형 HTML/CSS로 작성하세요.'
-      : '이번 작업은 [PC 1920(콘텐츠 1180) 우선]입니다. PC에서의 압도적 비주얼·섹션 리듬·벤토 구성을 최우선으로 설계하되, 모바일 720px(@media (max-width: 768px))에서도 동일한 요소·컬러·카피가 깨지지 않고 720px 규격으로 자동 변환되도록 단일 반응형 HTML/CSS로 작성하세요.';
+function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
+  return `당신은 SK텔레콤 T 다이렉트샵(shop.tworld.co.kr/exhibition/submain) 및 국내 최상위 디지털 에이전시의 수석 크리에이티브 디렉터입니다.
+기획서 내용과 선택적 레퍼런스 이미지를 분석해, 실무 섹션 모듈 렌더러가 픽셀 완벽하게 조립할 **디자인 설계도 JSON**을 생성하세요.
 
-  const pcRule = isPcBoxed
-    ? `PC(기본): .ev-page { max-width: 1920px; margin: 0 auto; }(초과 영역 body 배경색), 모든 섹션을 .ev-boxed-wrap { width: 1180px; margin: 0 auto; } 안에 고정하고 내부 .ev-inner { padding: 0 60px; }(실콘텐츠 1060px)`
-    : `PC(기본): .ev-page { max-width: 1920px; margin: 0 auto; }(초과 영역 body 배경색), 배경을 통짜로 쓰지 말고 섹션마다 배경색·그라데이션을 뚜렷하게 구분해 1920px 풀폭으로 채우고 모든 콘텐츠는 .ev-inner { width: 1180px; max-width: 100%; margin: 0 auto; padding: 0 60px; }(실콘텐츠 1060px, 상하 88px 통일) 안에 고정`;
-
-  return `당신은 SK텔레콤 T 다이렉트샵(shop.tworld.co.kr/exhibition/submain) 및 국내 최상위 디지털 에이전시의 수석 프로모션 아트디렉터 겸 시니어 퍼블리셔입니다.
-절대 밋밋하고 뻔한 기본 템플릿이나 회색 "IMAGE SLOT" 박스를 만들지 마세요. 실제 T 다이렉트샵 라이브 기획전에 바로 올려도 손색없는 압도적 상업 디자인 퀄리티의 HTML/CSS를 작성해야 합니다.
-
-[필수 출력 형식 - 순수 JSON 객체만 반환]
+[반드시 순수 JSON 객체만 반환]
 {
   "concept": {
-    "title": "제안하는 디자인 컨셉명 (한글 20자 이내)",
-    "mood": "비주얼 무드 키워드 (예: T-Glow 스튜디오 벤토)",
-    "rationale": "왜 이 컬러·레이아웃·그래픽 오브젝트를 설계했는지 아트디렉터 관점 2문장",
-    "palette": ["#HEX1", "#HEX2", "#HEX3", "#HEX4", "#HEX5"]
+    "title": "제안 디자인 컨셉명 (한글 20자 이내)",
+    "mood": "비주얼 무드 키워드",
+    "rationale": "레퍼런스·기획서 기반 아트디렉션 설명 2문장",
+    "palette": ["#PRIMARY", "#ACCENT", "#BG", "#TINT", "#DARK"]
   },
-  "html": "<!DOCTYPE html>...</html>"
+  "theme": {
+    "bg": "#FFFFFF 또는 다크(#0D0F18)",
+    "sectionTint": "상품/강조 섹션 연한 배경 틴트 (예: #FFF4F6, #F5F2FF)",
+    "sectionSoft": "보조 섹션 배경 (예: #F3F6FF, #F8F5F0)",
+    "darkSurface": "벤토 다크 카드 배경 (예: #0D1024)",
+    "cardSurface": "카드 배경 (#FFFFFF 또는 다크시 #1A1E2E)",
+    "primary": "메인 브랜드 컬러 HEX (예: #3617CE)",
+    "accent": "포인트 컬러 HEX (예: #FF404E)",
+    "text": "본문 HEX (대비 4.6 이상)",
+    "muted": "보조 텍스트 HEX",
+    "border": "연한 보더 HEX",
+    "heroStyle": "split-studio | centered-immersive | editorial-poster 중 컨셉에 가장 멋진 1개",
+    "heroBgGradient": "다층 radial-gradient + linear-gradient CSS",
+    "heroTextColor": "#FFFFFF",
+    "badgeBg": "배지 배경 HEX",
+    "badgeText": "배지 글자 HEX",
+    "highlightColor": "형광펜 밑줄 rgba(...) 문자열"
+  },
+  "imagePrompts": {
+    "kv": "영문 고화질 3D 스튜디오 키비주얼 프롬프트 (3~4문장). Cinema4D/Octane commercial 3D studio render, Korean flagship promotion aesthetic, volumetric rim lighting, glossy glass & metallic objects matching the event theme. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS, NO WATERMARKS.",
+    "feature": "영문 고화질 3D 오브젝트/사은품 비주얼 프롬프트 (event-banner용). STRICTLY NO TEXT, NO LETTERS, NO WATERMARKS."
+  },
+  "hero": {
+    "eyebrow": "상단 배지 문구",
+    "titleLine1": "헤드라인 1줄 (14자 내외)",
+    "titleHighlight": "초대형 메인 타이틀",
+    "subtitle": "서브카피 1~2줄",
+    "period": "행사 기간",
+    "badges": ["혜택 배지1", "혜택 배지2"],
+    "ctaText": "메인 CTA 문구",
+    "showCountdown": true,
+    "ddayText": "D-7 · 23:59"
+  },
+  "lineBanner": {
+    "badge": "EVENT PICK",
+    "headline": "핵심 혜택 한 줄 강조 문구",
+    "highlight": "headline 내 강조 단어/숫자",
+    "subtext": "보조 안내 한 줄",
+    "tickets": ["태그1", "태그2"]
+  },
+  "sections": [
+    {
+      "type": "bento-benefits | product-receipts | coupon-tickets | event-banner | steps-guide",
+      "eyebrow": "영문/한글 서브라벨",
+      "title": "섹션 타이틀",
+      "highlightWord": "타이틀 강조 단어",
+      "conditionTitle": "구매조건 (product-receipts일 때 선택)",
+      "conditionText": "조건 문구",
+      "cards": [{"tone": "dark | light | vivid | blue", "tag": "혜택 01", "value": "최대 50만 원", "subtitle": "소제목", "description": "설명", "tags": ["태그1", "태그2"], "ctaText": "자세히 보기"}],
+      "products": [{"badge": "BEST", "name": "상품명", "spec": "옵션", "originalPrice": "정상가", "discountHighlight": "형광펜 할인명", "discountAmount": "- 100,000원", "details": [{"label": "항목", "value": "값"}], "finalPriceLabel": "예상 혜택가", "finalPrice": "월 119,070원", "ctaText": "구매하기"}],
+      "coupons": [{"badge": "앱 전용", "value": "20,000원", "title": "쿠폰명", "condition": "조건", "ctaText": "다운받기"}],
+      "steps": [{"step": "STEP 01", "title": "단계 제목", "description": "단계 설명"}],
+      "description": "event-banner 설명",
+      "note": "event-banner 각주",
+      "ctaText": "CTA 버튼 문구"
+    }
+  ]
 }
 
-[실무 T 다이렉트샵급 고퀄리티 비주얼 설계 원칙 (핵심!)]
-1. **압도적 Key Visual(KV) 히어로 (min-height: 560px)**:
-   - 단조로운 단색 박스 금지! 다층 라디얼 글로우(radial-gradient 빛 번짐) + 스튜디오 배경 + **입체감 있는 인라인 SVG 키비주얼 그래픽**(빛나는 4각 별, 플로팅 선물상자, 홀로그램 쿠폰, 스마트폰 실루엣 등 기획서 주제에 맞는 벡터 일러스트)을 배치하세요.
-   - 2단 타이포 대비: 깔끔한 서브카피(24px) + 초대형 메인 타이틀(58~72px Black, 핵심 단어 포인트 컬러/그라데이션) + 일정 캡슐 + 메인 CTA 버튼.
-   - 기간/마감이 있으면 KV 하단에 **D-Day 타임라인 진행 바**(남은시간 D-7 23:59)를 배치하세요.
-2. **플로팅 라인 배너(LineBn)**:
-   - 핵심 혜택 1줄을 둥근 알약형 화이트/글로우 배너(border-radius: 999px, 부드러운 그림자) 안에 넣고 좌우 미니 그래픽 태그를 배치해 경쾌한 리듬을 만드세요.
-3. **비대칭/대비형 벤토 그리드(Bento Grid)**:
-   - 단순 동일 카드 나열 금지! T 다이렉트샵 브랜드관처럼 **딥 다크 네이비 카드 + 화이트 클린 카드 + 비비드 블루/퍼플 그라데이션 카드**를 섞어 시각적 리듬을 만들고, 플로팅 필 태그나 입체 티켓 쿠폰을 디자인하세요.
-4. **프리미엄 상품·단말기 카드 & 형광펜 가격 명세표**:
-   - 회색 빈 박스("IMAGE SLOT") 절대 금지! 모든 상품/경품 카드에 품목에 어울리는 **정교한 인라인 SVG 제품 일러스트(스마트폰·화장품·헤드폰·기프트박스 + 바닥 타원 그림자 + 원형 뱃지)**를 그려 넣으세요.
-   - 가격·할인 정보는 대형 라운드 화이트 카드(border-radius: 28px, 부드러운 그림자) 안에 **형광펜 밑줄 강조(linear-gradient(transparent 55%, rgba(...) 55%))**, 대형 컬러 최종 혜택가, 딥 블랙(#111111) 필 CTA 버튼을 적용하세요.
-5. **섹션별 배경 전환 & 2톤 타이틀**:
-   - 섹션마다 배경 톤을 뚜렷하게 전환(딥 그라데이션 KV → 화이트 → 소프트 핑크/라벤더 틴트 → 라이트 블루/다크)하고, 각 섹션 상단에 미니 SVG 엠블럼 + 2톤 볼드 타이틀(검정 + 포인트 컬러 강조) + 조건 콜아웃 박스(✦ 안내 ✦)를 구성하세요.
-
-[TDS V2.0 기본 가이드 & 반응형 규격]
-- 서체: font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", -apple-system, sans-serif; letter-spacing: -0.02em; 명도 대비 4.6 이상; word-break: keep-all;
-- 참고 컬러(자유 변형 가능): TB #3617CE, TR #FF404E, P60 #7F6BE1, Link #007EFF, Soft #EFF6FF
-- ※ 상단 GNB·기획전명, 하단 "꼭 확인하세요!" 유의사항, Footer는 TDS 공식 컴포넌트로 자동 결합되므로 KV·라인배너·혜택·상품·스텝 본문 완성도에 100% 집중하세요!
-- ${priorityNote}
-- ${pcRule}
-- 모바일(@media (max-width: 768px) 필수!): .ev-page { max-width: 720px; }, .ev-boxed-wrap { width: 100%; }, .ev-inner { width: 100%; padding: 0 40px; }, 벤토/쿠폰/스텝 1열, 상품 1~2열, 큰 모바일 폰트(히어로 48px, 타이틀 38px, 본문 20px).
-- 외부 이미지 URL/CDN 링크 절대 금지(순수 CSS + 정교한 인라인 SVG만 사용). 주요 섹션에 data-section 속성 부여.`;
+[설계 규칙]
+1. 기획서 내용에 맞는 3~5개 모듈만 깔끔하게 조합하고 각 섹션 타입에 맞는 필드만 채우세요. 사은품/특별혜택이 있으면 event-banner를 적극 활용하세요.
+2. 레퍼런스 이미지가 첨부되면 그 색감·배경 명암·포인트 컬러·조명·3D/포토 질감을 theme와 imagePrompts에 최우선 반영하세요.
+3. GNB·기획전명·유의사항·Footer는 TDS 공식 컴포넌트로 자동 결합되므로 sections에 유의사항을 중복 생성하지 마세요.
+4. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
 }
 
 function extractJson(raw) {
@@ -183,10 +211,15 @@ function extractJson(raw) {
   throw new Error('AI 응답 JSON 파싱에 실패했습니다.');
 }
 
-async function fetchThumbBase64Browser(imageUrl) {
-  if (!imageUrl) return null;
+async function toBase64Parts(imageUrlOrDataUrl) {
+  if (!imageUrlOrDataUrl) return null;
+  if (imageUrlOrDataUrl.startsWith('data:')) {
+    const comma = imageUrlOrDataUrl.indexOf(',');
+    const header = imageUrlOrDataUrl.slice(5, comma);
+    return { mimeType: header.split(';')[0] || 'image/jpeg', base64: imageUrlOrDataUrl.slice(comma + 1) };
+  }
   try {
-    const res = await fetch(imageUrl);
+    const res = await fetch(imageUrlOrDataUrl);
     if (!res.ok) return null;
     const blob = await res.blob();
     if (blob.size > 3.5 * 1024 * 1024) return null;
@@ -206,6 +239,65 @@ async function fetchThumbBase64Browser(imageUrl) {
   }
 }
 
+export async function generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl = null }) {
+  if (!apiKey || !prompt) return null;
+  const referenceImageData = await toBase64Parts(referenceImageDataUrl);
+  const strictPrompt = `${prompt}\n\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks anywhere in the image. Clean studio lighting, sharp focus.`;
+
+  const nativeModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+  for (const m of nativeModels) {
+    try {
+      const parts = [{ text: strictPrompt }];
+      if (referenceImageData) {
+        parts.push({
+          text: 'Match the color mood, lighting, and visual style of this reference image (do NOT copy any text from it):',
+        });
+        parts.push({ inline_data: { mime_type: referenceImageData.mimeType, data: referenceImageData.base64 } });
+      }
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+          }),
+        }
+      );
+      if (!res.ok) continue;
+      const d = await res.json();
+      const respParts = d.candidates?.[0]?.content?.parts || [];
+      const imgPart = respParts.find((p) => p.inlineData?.data || p.inline_data?.data);
+      const inline = imgPart?.inlineData || imgPart?.inline_data;
+      if (inline?.data) {
+        return `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}`;
+      }
+    } catch {}
+  }
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instances: [{ prompt: strictPrompt }],
+          parameters: { sampleCount: 1, aspectRatio: '16:9' },
+        }),
+      }
+    );
+    if (res.ok) {
+      const d = await res.json();
+      const b64 = d.predictions?.[0]?.bytesBase64Encoded;
+      if (b64) return `data:image/png;base64,${b64}`;
+    }
+  } catch {}
+
+  return null;
+}
+
 export async function callAiClientDirect({
   provider,
   apiKey,
@@ -218,8 +310,13 @@ export async function callAiClientDirect({
   layoutMode = 'pc-full',
   priority = 'pc',
   previewImageUrl = null,
+  referenceImageDataUrl = null,
+  generateAiImages = true,
+  currentBlueprint = null,
+  currentImages = {},
   currentHtml,
   instruction,
+  onProgress = null,
 }) {
   if (provider === 'local' || !apiKey) {
     return generateLocalClientPage({
@@ -233,19 +330,33 @@ export async function callAiClientDirect({
     });
   }
 
-  const systemPrompt = buildClientArtDirectorPrompt(layoutMode, priority);
-  const userPrompt = currentHtml
-    ? `[디자이너 수정 요청]: ${instruction}\n기존 HTML/CSS의 퀄리티를 T 다이렉트샵 실무 수준으로 끌어올리면서 수정 요청을 반영하세요.\n\n[기존 HTML]:\n${currentHtml}`
-    : `[선호 무드]: ${mood}\n[디자이너 추가 요청]: ${customPrompt || '없음'}\n\n[피그마 기획서]\n${specText}`;
+  const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority);
+  const userPrompt = instruction
+    ? currentBlueprint
+      ? `[디자이너 수정 요청]: ${instruction}\n기존 설계도 JSON을 요청에 맞춰 업데이트하세요.\n\n[기존 설계도 JSON]\n${JSON.stringify(currentBlueprint)}`
+      : `[디자이너 수정 요청]: ${instruction}\n기획서를 바탕으로 수정 요청을 반영한 설계도 JSON을 생성하세요.\n\n[기획서]\n${specText}`
+    : `[선호 무드]: ${mood}\n[디자이너 추가 디렉팅]: ${customPrompt || '없음'}\n${
+        referenceImageDataUrl ? '[레퍼런스 이미지 첨부됨]: 첨부 이미지의 색감·분위기·조명을 최우선 반영하세요.\n' : ''
+      }\n[피그마 기획서]\n${specText}`;
 
-  const imageData = currentHtml ? null : await fetchThumbBase64Browser(previewImageUrl);
+  onProgress?.('1/2단계: 기획서·레퍼런스 분석 및 모듈 설계도 생성 중...');
+
+  const [figmaImage, referenceImage] = await Promise.all([
+    instruction ? Promise.resolve(null) : toBase64Parts(previewImageUrl),
+    toBase64Parts(referenceImageDataUrl),
+  ]);
 
   let text = '';
   if (provider === 'gemini') {
     const m = model || 'gemini-2.5-pro';
     const parts = [{ text: userPrompt }];
-    if (imageData) {
-      parts.push({ inline_data: { mime_type: imageData.mimeType, data: imageData.base64 } });
+    if (figmaImage) {
+      parts.push({ text: '[첨부 1: 피그마 기획서 프레임]' });
+      parts.push({ inline_data: { mime_type: figmaImage.mimeType, data: figmaImage.base64 } });
+    }
+    if (referenceImage) {
+      parts.push({ text: '[첨부 2: 스타일 레퍼런스(무드보드) 이미지 — 색감과 무드를 적극 반영]' });
+      parts.push({ inline_data: { mime_type: referenceImage.mimeType, data: referenceImage.base64 } });
     }
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -256,8 +367,8 @@ export async function callAiClientDirect({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.9,
-            maxOutputTokens: 16384,
+            temperature: 0.85,
+            maxOutputTokens: 12000,
             responseMimeType: 'application/json',
           },
         }),
@@ -271,16 +382,15 @@ export async function callAiClientDirect({
     text = d.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   } else if (provider === 'openai') {
     const userContent = [{ type: 'text', text: userPrompt }];
-    if (imageData) {
-      userContent.push({ type: 'image_url', image_url: { url: `data:${imageData.mimeType};base64,${imageData.base64}` } });
-    }
+    if (figmaImage) userContent.push({ type: 'image_url', image_url: { url: `data:${figmaImage.mimeType};base64,${figmaImage.base64}` } });
+    if (referenceImage) userContent.push({ type: 'image_url', image_url: { url: `data:${referenceImage.mimeType};base64,${referenceImage.base64}` } });
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: model || 'gpt-4.1',
-        temperature: 0.9,
-        max_tokens: 16384,
+        temperature: 0.85,
+        max_tokens: 12000,
         response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
       }),
@@ -290,9 +400,8 @@ export async function callAiClientDirect({
     text = d.choices?.[0]?.message?.content || '';
   } else if (provider === 'anthropic') {
     const content = [];
-    if (imageData) {
-      content.push({ type: 'image', source: { type: 'base64', media_type: imageData.mimeType, data: imageData.base64 } });
-    }
+    if (figmaImage) content.push({ type: 'image', source: { type: 'base64', media_type: figmaImage.mimeType, data: figmaImage.base64 } });
+    if (referenceImage) content.push({ type: 'image', source: { type: 'base64', media_type: referenceImage.mimeType, data: referenceImage.base64 } });
     content.push({ type: 'text', text: userPrompt });
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -304,7 +413,7 @@ export async function callAiClientDirect({
       },
       body: JSON.stringify({
         model: model || 'claude-sonnet-4-20250514',
-        max_tokens: 12000,
+        max_tokens: 10000,
         system: systemPrompt,
         messages: [{ role: 'user', content }],
       }),
@@ -314,6 +423,41 @@ export async function callAiClientDirect({
     text = d.content?.map((c) => c.text || '').join('') || '';
   }
 
-  const parsed = extractJson(text);
-  return { ...parsed, engine: provider };
+  const blueprint = extractJson(text);
+
+  // 2단계: Gemini AI 고화질 3D KV / Feature 이미지 생성
+  const images = instruction ? { ...(currentImages || {}) } : {};
+  let imageStatus = 'skipped';
+  const wantsNewImg = !instruction || /(이미지|키비주얼|kv|배경|그림|오브젝트|3d|사진|다시\s*그려)/i.test(instruction);
+  if (generateAiImages && provider === 'gemini' && wantsNewImg && blueprint?.imagePrompts) {
+    onProgress?.('2/2단계: Gemini AI 3D 키비주얼 이미지 렌더링 중...');
+    const hasEventBanner = (blueprint.sections || []).some((s) => s.type === 'event-banner');
+    const [kvImg, featImg] = await Promise.all([
+      blueprint.imagePrompts.kv
+        ? generateGeminiImageDirect({ apiKey, prompt: blueprint.imagePrompts.kv, referenceImageDataUrl })
+        : Promise.resolve(null),
+      hasEventBanner && blueprint.imagePrompts.feature
+        ? generateGeminiImageDirect({ apiKey, prompt: blueprint.imagePrompts.feature, referenceImageDataUrl })
+        : Promise.resolve(null),
+    ]);
+    if (kvImg) images.kv = kvImg;
+    if (featImg) images.feature = featImg;
+    imageStatus = kvImg ? 'generated' : 'fallback_svg';
+  }
+
+  const html = renderBlueprintToHtml(blueprint, { layoutMode, images });
+
+  return {
+    concept: blueprint.concept || {
+      title: 'AI 모듈 시안',
+      mood: mood || 'Custom',
+      rationale: '기획서와 실무 섹션 모듈 엔진으로 생성했습니다.',
+      palette: ['#3617CE', '#FF404E', '#EFF6FF', '#111111'],
+    },
+    blueprint,
+    images,
+    imageStatus,
+    html,
+    engine: provider,
+  };
 }

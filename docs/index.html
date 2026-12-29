@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -170,6 +170,34 @@
           </div>
 
           <div class="field-group">
+            <label class="field-label">스타일 레퍼런스 이미지 (선택 · 무드보드)</label>
+            <div id="refDropzone" class="ref-dropzone" tabindex="0">
+              <div id="refEmptyView" class="ref-empty">
+                <strong>🖼️ 레퍼런스 캡처 드래그 / 클릭 / Cmd+V</strong>
+                <span>마음에 드는 기획전 캡처를 넣으면 그 색감·조명·3D 무드로 생성합니다.</span>
+              </div>
+              <div id="refPreviewView" class="ref-preview hidden">
+                <img id="refThumbImg" class="ref-thumb" alt="레퍼런스 이미지" />
+                <div class="ref-preview-meta">
+                  <span class="meta-pill">무드 반영 ON</span>
+                  <button type="button" id="btnRemoveRef" class="btn btn-ghost btn-xs">삭제</button>
+                </div>
+              </div>
+              <input id="refFileInput" type="file" accept="image/*" class="hidden" />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">AI 이미지 &amp; 모듈 엔진</label>
+            <div class="toggle-chip-row">
+              <label class="check-chip" title="같은 Gemini API 키로 텍스트 없는 고화질 3D 키비주얼 이미지를 자동 생성해 합성합니다.">
+                <input id="chkAiImages" type="checkbox" checked />
+                <span>🎨 AI 3D 키비주얼 이미지 자동 생성</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field-group">
             <label class="field-label" for="customPromptInput">디자이너 추가 디렉팅 (선택)</label>
             <input
               id="customPromptInput"
@@ -189,6 +217,9 @@
           <div class="panel-header">
             <span class="step-badge">4</span>
             <h2>생성된 화면 부분 수정</h2>
+            <button id="btnRegenKvImage" type="button" class="btn btn-ghost btn-xs" disabled title="레이아웃과 카피는 유지하고 AI 키비주얼 이미지만 새로 뽑습니다.">
+              🎨 KV 이미지 다시 뽑기
+            </button>
           </div>
           <div class="url-row">
             <input
@@ -391,6 +422,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=8"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

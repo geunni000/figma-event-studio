@@ -345,6 +345,27 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
       return;
     }
 
+    // AI 생성 <img>(base64 data URL 등)를 이미지 레이어로 보존
+    if (tag === 'img' && el.src && (el.src.startsWith('data:image/') || el.src.startsWith('http'))) {
+      const parentRadius = el.parentElement
+        ? parseFloat(win.getComputedStyle(el.parentElement).borderTopLeftRadius) || 0
+        : 0;
+      const effectiveRadius = Math.min(Math.max(radius, parentRadius), w / 2, h / 2);
+      elements.push({
+        kind: 'IMAGE',
+        group: nextGroup,
+        name: el.alt || getLayerName(el) || 'AI Image',
+        x,
+        y,
+        width: w,
+        height: h,
+        radius: Math.round(effectiveRadius * 10) / 10,
+        opacity: isNaN(opacity) ? 1 : opacity,
+        src: el.src,
+      });
+      return;
+    }
+
     // 자식 노드 순회 (텍스트 노드 + 하위 엘리먼트)
     for (const child of el.childNodes) {
       if (child.nodeType === 3) {
@@ -544,6 +565,19 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
             )}</text>`
           );
         }
+      } else if (n.kind === 'IMAGE' && n.src) {
+        const opAttr = n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+        let clipAttr = '';
+        if (n.radius > 0) {
+          const cid = `${idPrefix}clip_${++gradCounter}`;
+          defs.push(
+            `    <clipPath id="${cid}"><rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.radius}" ry="${n.radius}" /></clipPath>`
+          );
+          clipAttr = ` clip-path="url(#${cid})"`;
+        }
+        body.push(
+          `      <image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
+        );
       } else if (n.kind === 'SVG' && n.svgMarkup) {
         // 인라인 SVG 일러스트(KV 그래픽, 제품 목업 등)도 피그마 편집 가능 벡터로 보존
         const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
