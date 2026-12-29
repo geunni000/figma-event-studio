@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -370,14 +370,18 @@
       <div class="modal-body">
         <div class="field-group">
           <label class="field-label" for="settingFigmaToken">Figma Personal Access Token</label>
-          <input
-            id="settingFigmaToken"
-            type="password"
-            class="input"
-            placeholder="figd_xxxxxxxxxxxxxxxxxxxx"
-          />
+          <div class="url-row">
+            <input
+              id="settingFigmaToken"
+              type="password"
+              class="input"
+              placeholder="figd_xxxxxxxxxxxxxxxxxxxx"
+            />
+            <button type="button" id="btnTestFigmaToken" class="btn btn-secondary btn-sm">토큰 확인</button>
+          </div>
+          <p id="figmaTokenTestResult" class="helper-text hidden"></p>
           <p class="helper-text">
-            Figma 좌측 상단 프로필 → <strong>Settings → Security → Personal access tokens</strong>에서 <code>file_content:read</code>, <code>file_comments:read</code> 권한으로 발급하세요.
+            Figma 좌측 상단 프로필 → <strong>Settings → Security → Personal access tokens</strong>에서 <code>File content: Read-only</code>, <code>Comments: Read-only</code> 권한으로 발급하세요.
           </p>
         </div>
 
@@ -422,6 +426,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=12"></script>
+  <script type="module" src="./app.js?v=13"></script>
 </body>
 </html>

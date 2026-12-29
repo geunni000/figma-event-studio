@@ -4,16 +4,17 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=12';
+} from './figma-bridge.js?v=13';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
+  testFigmaTokenDirect,
   callAiClientDirect,
   generateGeminiImageDirect,
-} from './client-engine.js?v=12';
-import { composeWithTdsComponents } from './tds-components.js?v=12';
-import { renderBlueprintToHtml } from './module-renderer.js?v=12';
+} from './client-engine.js?v=13';
+import { composeWithTdsComponents } from './tds-components.js?v=13';
+import { renderBlueprintToHtml } from './module-renderer.js?v=13';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
@@ -1323,12 +1324,42 @@ async function init() {
   $('btnCloseSettings').addEventListener('click', closeSettingsModal);
   $('btnCancelSettings').addEventListener('click', closeSettingsModal);
   $('settingProvider').addEventListener('change', syncSettingsModalVisibility);
+  $('btnTestFigmaToken')?.addEventListener('click', async () => {
+    const out = $('figmaTokenTestResult');
+    const btn = $('btnTestFigmaToken');
+    const token = $('settingFigmaToken').value.trim();
+    if (!out || !btn) return;
+    btn.disabled = true;
+    btn.textContent = '확인 중...';
+    out.classList.remove('hidden');
+    out.style.color = '#9ca3af';
+    out.textContent = 'Figma 서버에 토큰 계정을 확인하는 중...';
+    try {
+      const info = await testFigmaTokenDirect(token);
+      out.style.color = '#86efac';
+      out.textContent = info.warning
+        ? `✅ ${info.warning}`
+        : `✅ 정상 연결됨: ${info.handle || '사용자'} (${info.email || '이메일 비공개'}) — 이 계정으로 열리는 파일만 불러올 수 있습니다.`;
+    } catch (err) {
+      out.style.color = '#fca5a5';
+      out.textContent = `❌ ${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '토큰 확인';
+    }
+  });
   $('btnSaveSettings').addEventListener('click', () => {
+    let provider = $('settingProvider').value;
+    const apiKey = $('settingApiKey').value.trim();
+    if (apiKey.startsWith('AIza') && provider !== 'gemini') {
+      provider = 'gemini';
+      $('settingProvider').value = 'gemini';
+    }
     saveSettings({
-      figmaToken: $('settingFigmaToken').value.trim(),
-      provider: $('settingProvider').value,
+      figmaToken: $('settingFigmaToken').value.replace(/\s+/g, ''),
+      provider,
       model: $('settingModel').value.trim(),
-      apiKey: $('settingApiKey').value.trim(),
+      apiKey,
     });
     closeSettingsModal();
     showToast('설정이 저장되었습니다.');

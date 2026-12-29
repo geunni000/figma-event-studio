@@ -5,8 +5,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=12';
-import { renderBlueprintToHtml } from './module-renderer.js?v=12';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=13';
+import { renderBlueprintToHtml } from './module-renderer.js?v=13';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -24,12 +24,34 @@ function parseFigmaUrlClient(rawUrl) {
   } catch {
     throw new Error('올바른 피그마 URL 형식이 아닙니다.');
   }
-  const match = url.pathname.match(/\/(design|file|board|slides|proto)\/([a-zA-Z0-9]+)/);
-  if (!match) throw new Error('피그마 파일 키를 찾을 수 없습니다.');
+  // 브랜치 링크(/design/:fileKey/branch/:branchKey/...) 우선 지원
+  const branchMatch = url.pathname.match(/\/(?:design|file)\/[a-zA-Z0-9]+\/branch\/([a-zA-Z0-9]+)/);
+  const match = url.pathname.match(/\/(design|file|board|slides|proto|site|make)\/([a-zA-Z0-9]+)/);
+  const fileKey = branchMatch ? branchMatch[1] : match ? match[2] : null;
+  if (!fileKey) throw new Error('피그마 파일 키를 찾을 수 없습니다.');
   const rawNodeId = url.searchParams.get('node-id');
   return {
-    fileKey: match[2],
+    fileKey,
     nodeId: rawNodeId ? decodeURIComponent(rawNodeId).replace(/-/g, ':') : null,
+  };
+}
+
+export async function testFigmaTokenDirect(figmaToken) {
+  const token = (figmaToken || '').replace(/\s+/g, '');
+  if (!token) throw new Error('토큰을 먼저 입력해주세요.');
+  const res = await fetch('https://api.figma.com/v1/me', { headers: { 'X-Figma-Token': token } });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = data?.err || data?.message || `HTTP ${res.status}`;
+    if (/scope|current_user/i.test(detail)) {
+      return { ok: true, warning: `토큰 형식은 유효하지만 Current user 권한이 꺼져 있습니다 (${detail}). File content: Read-only가 켜져 있으면 파일 불러오기는 가능합니다.` };
+    }
+    throw new Error(`토큰 인증 실패 (${res.status}): ${detail}`);
+  }
+  return {
+    ok: true,
+    handle: data?.handle || '',
+    email: data?.email || '',
   };
 }
 
@@ -52,18 +74,32 @@ function collectNodeTexts(node, bucket = []) {
 }
 
 export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
-  if (!figmaToken?.trim()) {
+  const cleanToken = (figmaToken || '').replace(/\s+/g, '');
+  if (!cleanToken) {
     throw new Error('Figma Personal Access Token이 필요합니다. 우측 상단 [설정]에서 토큰을 입력해주세요.');
   }
   const { fileKey, nodeId } = parseFigmaUrlClient(rawUrl);
-  const headers = { 'X-Figma-Token': figmaToken.trim() };
+  const headers = { 'X-Figma-Token': cleanToken };
   const apiUrl = nodeId
     ? `https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(nodeId)}`
     : `https://api.figma.com/v1/files/${fileKey}?depth=6`;
 
   const res = await fetch(apiUrl, { headers });
   if (!res.ok) {
-    throw new Error(`Figma API 오류 (${res.status}). 토큰과 링크 권한을 확인해주세요.`);
+    const errJson = await res.json().catch(() => null);
+    const detail = errJson?.err || errJson?.message || '';
+    if (res.status === 403) {
+      if (/invalid token/i.test(detail)) {
+        throw new Error(`Figma 토큰이 잘못되었거나 만료되었습니다. 새 토큰(figd_...)을 발급해 주세요. [${detail}]`);
+      }
+      if (/scope|file_content/i.test(detail)) {
+        throw new Error(`토큰에 [File content: Read-only] 권한이 빠져 있습니다. 새 토큰 발급 시 Read-only로 체크해 주세요. [${detail}]`);
+      }
+      throw new Error(
+        `Figma 접근 거부 (403${detail ? `: ${detail}` : ''}). 토큰 계정에 해당 파일 열람 권한이 있는지, [File content: Read-only] 권한이 체크됐는지 확인해주세요.`
+      );
+    }
+    throw new Error(`Figma API 오류 (${res.status}${detail ? `: ${detail}` : ''})`);
   }
   const data = await res.json();
   const target = nodeId
