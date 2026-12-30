@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=14';
+} from './figma-bridge.js?v=15';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -12,12 +12,12 @@ import {
   testFigmaTokenDirect,
   callAiClientDirect,
   generateAiImageDirect,
-} from './client-engine.js?v=14';
-import { composeWithTdsComponents } from './tds-components.js?v=14';
-import { renderBlueprintToHtml } from './module-renderer.js?v=14';
+} from './client-engine.js?v=15';
+import { composeWithTdsComponents } from './tds-components.js?v=15';
+import { renderBlueprintToHtml } from './module-renderer.js?v=15';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 
 const state = {
@@ -715,9 +715,12 @@ async function generatePage() {
     renderHtmlInPreview(data.html);
     switchTab('preview');
     if (data.imageStatus === 'generated') {
-      showToast('✨ AI 3D 키비주얼 이미지 + 에이전시 모듈 화면 생성 완료! 상단에서 Figma로 바로 복사하세요.', 4600);
+      showToast('✨ AI 3D 키비주얼 이미지 + 1:1 와이어프레임 화면 생성 완료!', 4800);
     } else if (data.imageStatus === 'fallback_svg') {
-      showToast('✨ 화면 생성 완료! (AI 이미지 생성 제한으로 벡터 아트워크로 대체되었습니다)', 4500);
+      showToast(
+        `✨ 화면 생성 완료! (AI 이미지 폴백 사유: ${(data.imageError || 'API 할당/권한 확인 필요').slice(0, 120)})`,
+        6500
+      );
     } else {
       showToast('이벤트 페이지 생성 완료! 상단에서 Figma로 바로 복사할 수 있습니다.');
     }
@@ -833,12 +836,16 @@ async function regenerateKvImageOnly() {
       if (!res.ok) throw new Error(json.error || 'KV 이미지 생성에 실패했습니다.');
       dataUrl = json.dataUrl;
     } else {
-      dataUrl = await generateAiImageDirect({
+      const imgRes = await generateAiImageDirect({
         provider: state.settings.provider,
         apiKey: state.settings.apiKey,
         prompt: variationPrompt,
         referenceImageDataUrl: state.referenceImageDataUrl,
       });
+      dataUrl = imgRes?.dataUrl || null;
+      if (!dataUrl && imgRes?.error) {
+        throw new Error(imgRes.error);
+      }
     }
 
     if (!dataUrl) {

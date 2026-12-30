@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=14';
-import { renderBlueprintToHtml } from './module-renderer.js?v=14';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=15';
+import { renderBlueprintToHtml } from './module-renderer.js?v=15';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -321,9 +321,9 @@ export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
 
 function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
   return `당신은 SK텔레콤 T 다이렉트샵(shop.tworld.co.kr/exhibition) 및 국내 최상위 디지털 에이전시(e-motion)의 수석 아트디렉터입니다.
-피그마 기획서(와이어프레임 섹션 순서·레이아웃 구조·디자인 콘셉트 방향)와 레퍼런스 이미지를 분석해 **기획서 레이아웃을 1:1로 충실히 재현하는 디자인 설계도 JSON**을 생성하세요.
+피그마 기획서(와이어프레임 섹션 순서·레이아웃 구조·디자인 콘셉트)와 레퍼런스 이미지, 디자이너 추가 디렉팅을 분석해 **기획서 와이어프레임 레이아웃을 1:1로 충실히 재현하는 디자인 설계도 JSON**을 생성하세요.
 
-[반드시 순수 JSON 객체만 반환 — 마크다운/설명 금지]
+[반드시 순수 JSON 객체만 반환 — 마크다운/주석/설명 절대 금지]
 {
   "concept": {
     "title": "컨셉명 (한글 20자 이내)",
@@ -332,26 +332,26 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
     "palette": ["#PRIMARY", "#ACCENT", "#BG", "#TINT", "#DARK"]
   },
   "theme": {
-    "bg": "#FFFFFF (밝고 깔끔한 배경 기본, 다크 무드일 때만 #0D0F18)",
-    "sectionTint": "연한 섹션 배경 (예: #F6F7FB, #FFF4F6)",
-    "sectionSoft": "보조 섹션 배경 (예: #F3F6FF)",
-    "darkSurface": "다크 강조 카드 배경 (예: #181B2C)",
+    "bg": "#FFFFFF",
+    "sectionTint": "#F6F7FB",
+    "sectionSoft": "#F3F6FF",
+    "darkSurface": "#181B2C",
     "cardSurface": "#FFFFFF",
-    "primary": "메인 브랜드 컬러 HEX (예: #3617CE)",
-    "accent": "강조 포인트 컬러 HEX (예: #FF404E)",
+    "primary": "#3617CE",
+    "accent": "#FF404E",
     "text": "#111111",
     "muted": "#5E5E5E",
     "border": "#E5E8F0",
-    "heroStyle": "banner-card | split-studio | centered-immersive | editorial-poster (기획서 KV가 배너 형태면 반드시 banner-card 선택!)",
-    "heroBgGradient": "세련된 다층 그라데이션 CSS 문자열 (밝고 친근한 무드면 파스텔/라이트 그라데이션 + #111111 텍스트도 가능)",
-    "heroTextColor": "#FFFFFF 또는 밝은 배경일 때 #111111 (대비 4.6 이상)",
-    "badgeBg": "배지 배경 HEX",
-    "badgeText": "배지 글자 HEX",
+    "heroStyle": "banner-card",
+    "heroBgGradient": "linear-gradient(135deg, #FFF5F5 0%, #F4F0FF 55%, #EEF6FF 100%)",
+    "heroTextColor": "#111111",
+    "badgeBg": "#FF404E",
+    "badgeText": "#FFFFFF",
     "highlightColor": "rgba(255, 64, 78, 0.16)"
   },
   "imagePrompts": {
-    "kv": "영문 3D 스튜디오 키비주얼 프롬프트 (3문장). 기획서의 디자인 콘셉트(예: 둥글고 부드러운 3D 그래픽, 쇼핑카트·스마트폰·선물 오브젝트 등)를 정확히 반영. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS, NO WATERMARKS.",
-    "feature": "영문 3D 이벤트/혜택 피처 비주얼 프롬프트 (asymmetric-hub 또는 event-banner용). STRICTLY NO TEXT, NO LETTERS, NO WATERMARKS."
+    "kv": "Detailed English 3D studio render prompt (3-4 sentences). MUST directly visualize the designer's custom directing (e.g. a glossy 3D shopping basket overflowing with floating percent badges, coupons, gift boxes, coins, and crystal lightning bolts) and match the reference moodboard colors/lighting. Cinema4D Octane render, soft studio light, clean composition. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS.",
+    "feature": "Detailed English 3D studio object prompt for asymmetric-hub or event-banner visual. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS."
   },
   "hero": {
     "eyebrow": "상단 배지 (기획서에 없으면 빈 문자열)",
@@ -360,35 +360,37 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
     "subtitle": "서브 카피",
     "period": "기간 (기획서에 없으면 빈 문자열)",
     "badges": [],
-    "ctaText": "CTA 버튼 문구 (기획서 KV에 버튼이 없으면 빈 문자열)",
+    "ctaText": "CTA 버튼 문구 (기획서 KV에 없으면 빈 문자열)",
     "showCountdown": false
   },
   "lineBanner": null,
-  "sections": [
-    // 기획서의 섹션 개수·순서·[레이아웃 구조]에 맞춰 아래 12종 중 정확히 1:1 매핑!
-    // 1) highlight-box: {"type":"highlight-box","title":"T 아울렛 스퀘어 하이라이트","bullets":["항목1","항목2","항목3","항목4","항목5"]}
-    // 2) showcase-split: {"type":"showcase-split","eyebrow":"위클리 스페셜 Pick","title":"이번 주의 특가 쇼케이스","highlightWord":"특가 쇼케이스","subtitle":"위클리 스페셜 Pick","products":[{"topPrice":"구매가 19만 9천 원","name":"갤럭시 S25 FE","spec":"128GB | 256GB | 512GB","discountHighlight":"최대 할인","discountAmount":"50만 원","ctaText":"바로 주문하기"}]}
-    // 3) tabbed-collection: {"type":"tabbed-collection","title":"한눈에 보는 실속 콜렉션","highlightWord":"실속 콜렉션","tabs":["추천","시니어","키즈"],"products":[{"name":"Galaxy A36","ctaText":"바로 주문하기","details":[{"label":"구매가","sub":"* T 다이렉트샵 최대 혜택 기준","value":"100,000원"},{"label":"다이렉트5G 62 요금제","sub":"데이터 무제한","value":"62,000원"},{"label":"아울렛관 전용 혜택","value":"최대 -300,000원"}],"finalPriceLabel":"월 납부 금액","finalPrice":"0원"}]}
-    // 4) asymmetric-hub: {"type":"asymmetric-hub","title":"여기서 더 알뜰하게, 베네핏 허브","highlightWord":"베네핏 허브","mainCard":{"title":"휴대폰 구매하고 최대 30만 원 이용권 받아 보세요","period":"2027년 1월 1일(월)~1월 31일(일)","ctaText":"이벤트 참여하기","note":"* 자세한 이벤트 내용 및 참여 조건은 [이벤트 참여하기] 버튼을 통해 확인해 주세요."},"sideCards":[{"eyebrow":"누구나 참여 가능!","title":"T 다이렉트샵은 룰렛만 돌려도 최대 30만 원 할인","ctaText":"이벤트 참여하기"},{"eyebrow":"휴대폰 살 때 얼마나 지원받을 수 있을까?","title":"휴대폰 지원금 미리보기","ctaText":"자세히 보기"}]}
-    // 5) promo-shelf: {"type":"promo-shelf","title":"지금 주목해야 할 특별 라인업","highlightWord":"특별 라인업","rows":[{"subheading":"지금 구매 타이밍 ⏰","promo":{"title":"타임딜 시작!","subtitle":"타임딜 모델 구매 시 최대 30% 할인!","period":"2027. 1. 01.(월)~1. 15.(월)"},"items":[{"name":"갤럭시 Z 플립6","price":"599,000원","ctaText":"자세히 보기"},{"name":"아이폰 16","price":"749,000원","ctaText":"자세히 보기"},{"name":"갤럭시 S25","price":"689,000원","ctaText":"자세히 보기"},{"name":"갤럭시 A56","price":"299,000원","ctaText":"자세히 보기"}]},{"subheading":"얼마 안남았어요 🚨","promo":{"title":"재고 소진 임박!","subtitle":"해당 모델의 수량이 거의 소진되어가요!"},"items":[{"name":"갤럭시 S24 FE","price":"349,000원","ctaText":"자세히 보기"},{"name":"아이폰 15","price":"520,000원","ctaText":"자세히 보기"},{"name":"갤럭시 퀀텀5","price":"249,000원","ctaText":"자세히 보기"},{"name":"갤럭시 와이드7","price":"159,000원","ctaText":"자세히 보기"}]}]}
-    // 6) plan-curation: {"type":"plan-curation","title":"나에게 맞는 요금제 큐레이션","highlightWord":"요금제 큐레이션","tabs":["추천","0 청년","시니어","키즈"],"plan":{"badge":"다이렉트 플랜","name":"다이렉트5G 62","data":"데이터 무제한 + 추가 테더링 60GB","price":"월 62,000원","ctaText":"자세히 보기"},"perks":["T 멤버십 VIP","FLO, Wavve, T 우주패스 5,000원 할인(택2)","월 33,000원 프로모션 혜택","워치 / 태블릿 이용요금 무료 (1회선)"]}
-    // 7) faq-accordion: {"type":"faq-accordion","title":"자주 묻는 질문","faqs":[{"q":"주간 특가 모델은 언제 변경되나요?","a":"주간 특가는 매주 운영되며, 대상 모델과 판매 기간은 주간 특가 영역에서 확인할 수 있어요."},{"q":"품절된 상품은 다시 구매할 수 있나요?","a":"재고 소진 모델은 재입고 시점에 따라 재오픈될 수 있습니다."}]}
-    // 8) bento-benefits: {"type":"bento-benefits","title":"...","cards":[{"tone":"dark|light|vivid|blue","tag":"...","value":"...","subtitle":"...","description":"...","tags":[],"ctaText":"..."}]}
-    // 9) product-receipts: {"type":"product-receipts","title":"...","products":[...]}
-    // 10) coupon-tickets: {"type":"coupon-tickets","title":"...","coupons":[...]}
-    // 11) event-banner: {"type":"event-banner","eyebrow":"...","title":"...","description":"...","note":"...","ctaText":"..."}
-    // 12) steps-guide: {"type":"steps-guide","title":"...","steps":[...]}
-  ]
+  "sections": []
 }
 
-[절대 준수 규칙 — 와이어프레임 1:1 충실도]
-1. **기획서의 모든 섹션을 순서대로 빠짐없이 1:1로 구현하세요!** 기획서에 8개 섹션이 있으면 KV(1) + sections(7) = 8개 모두 순서대로 나와야 합니다. 절대 임의로 섹션을 빼거나 합치지 마세요!
-2. **기획서에 없는 섹션은 절대 지어내지 마세요!** 특히 기획서에 D-Day 바나 띠배너가 없으면 lineBanner는 반드시 null, showCountdown은 false로 두세요. 구매 절차(steps-guide)도 기획서에 없을 때는 넣지 마세요.
-3. 각 섹션의 \`[레이아웃 구조]\` 힌트에 적힌 모듈 타입(highlight-box, showcase-split, tabbed-collection, asymmetric-hub, promo-shelf, plan-curation, faq-accordion 등)을 그대로 사용하세요.
-4. 기획서의 실제 카피·탭 이름·FAQ 문구를 정확히 유지하되, 'TBD', '00만 원', '0,000,000' 같은 와이어프레임 플레이스홀더는 기획 문맥에 어울리는 자연스러운 T 다이렉트샵 단말/금액 예시로 센스 있게 채워 넣으세요.
-5. 디자인 콘셉트 섹션이나 레퍼런스 이미지가 있으면 그 색감·분위기를 theme와 imagePrompts에 적극 반영하세요.
-6. GNB·유의사항·Footer는 시스템이 자동 결합하므로 sections에 중복 생성하지 마세요.
-7. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
+[sections 배열에 사용할 12종 실무 모듈 스키마 — 기획서의 [레이아웃 구조]와 1:1 매핑!]
+1. highlight-box (하이라이트 불릿 요약 카드):
+   {"type":"highlight-box","title":"T 아울렛 스퀘어 하이라이트","bullets":["불릿1","불릿2","불릿3","불릿4","불릿5"]}
+2. showcase-split (좌측 타이틀 + 우측 2열 특가 쇼케이스 + 캐러셀 화살표):
+   {"type":"showcase-split","eyebrow":"위클리 스페셜 Pick","title":"이번 주의 특가 쇼케이스","highlightWord":"특가 쇼케이스","subtitle":"위클리 스페셜 Pick","products":[{"topPrice":"구매가 19만 9천 원","name":"갤럭시 S25 FE","spec":"128GB | 256GB | 512GB","discountHighlight":"최대 할인","discountAmount":"50만 원","ctaText":"바로 주문하기"},{"topPrice":"구매가 34만 9천 원","name":"아이폰 16","spec":"128GB | 256GB","discountHighlight":"최대 할인","discountAmount":"45만 원","ctaText":"바로 주문하기"}]}
+3. tabbed-collection (카테고리 탭 + 가로 분할 상품 카드: 좌 단말·CTA / 우 가격 3단 + 월 납부 금액):
+   {"type":"tabbed-collection","title":"한눈에 보는 실속 콜렉션","highlightWord":"실속 콜렉션","tabs":["추천","시니어","키즈"],"products":[{"name":"Galaxy A36","ctaText":"바로 주문하기","details":[{"label":"구매가","sub":"* T 다이렉트샵 최대 혜택 기준","value":"100,000원"},{"label":"다이렉트5G 62 요금제","sub":"데이터 무제한","value":"62,000원"},{"label":"아울렛관 전용 혜택","value":"최대 -300,000원"}],"finalPriceLabel":"월 납부 금액","finalPrice":"0원"},{"name":"Galaxy A56","ctaText":"바로 주문하기","details":[{"label":"구매가","sub":"* T 다이렉트샵 최대 혜택 기준","value":"150,000원"},{"label":"다이렉트5G 62 요금제","sub":"데이터 무제한","value":"62,000원"},{"label":"아울렛관 전용 혜택","value":"최대 -300,000원"}],"finalPriceLabel":"월 납부 금액","finalPrice":"월 6,250원"}]}
+4. asymmetric-hub (비대칭 1+2 베네핏 허브: 좌 대형 이벤트 카드 + 우 상하 2단 미니 카드):
+   {"type":"asymmetric-hub","title":"여기서 더 알뜰하게, 베네핏 허브","highlightWord":"베네핏 허브","mainCard":{"title":"휴대폰 구매하고 최대 30만 원 이용권 받아 보세요","period":"2027년 1월 1일(월)~1월 31일(일)","ctaText":"이벤트 참여하기","note":"* 자세한 이벤트 내용 및 참여 조건은 [이벤트 참여하기] 버튼을 통해 확인해 주세요."},"sideCards":[{"eyebrow":"누구나 참여 가능!","title":"T 다이렉트샵은 룰렛만 돌려도 최대 30만 원 할인","ctaText":"이벤트 참여하기"},{"eyebrow":"휴대폰 살 때 얼마나 지원받을 수 있을까?","title":"휴대폰 지원금 미리보기","ctaText":"자세히 보기"}]}
+5. promo-shelf (좌측 다크 프로모션 카드 + 우측 4열 컴팩트 단말 쉘프 · 1~2행):
+   {"type":"promo-shelf","title":"지금 주목해야 할 특별 라인업","highlightWord":"특별 라인업","rows":[{"subheading":"지금 구매 타이밍 ⏰","promo":{"title":"타임딜 시작!","subtitle":"타임딜 모델 구매 시 최대 30% 할인!","period":"2027. 1. 01.(월)~1. 15.(월)"},"items":[{"name":"갤럭시 Z 플립6","price":"599,000원","ctaText":"자세히 보기"},{"name":"아이폰 16","price":"749,000원","ctaText":"자세히 보기"},{"name":"갤럭시 S25","price":"689,000원","ctaText":"자세히 보기"},{"name":"갤럭시 A56","price":"299,000원","ctaText":"자세히 보기"}]},{"subheading":"얼마 안남았어요 🚨","promo":{"title":"재고 소진 임박!","subtitle":"해당 모델의 수량이 거의 소진되어가요!"},"items":[{"name":"갤럭시 S24 FE","price":"349,000원","ctaText":"자세히 보기"},{"name":"아이폰 15","price":"520,000원","ctaText":"자세히 보기"},{"name":"갤럭시 퀀텀5","price":"249,000원","ctaText":"자세히 보기"},{"name":"갤럭시 와이드7","price":"159,000원","ctaText":"자세히 보기"}]}]}
+6. plan-curation (카테고리 탭 + 좌 다크 요금제 카드 + 우 4개 아이콘 혜택 리스트):
+   {"type":"plan-curation","title":"나에게 맞는 요금제 큐레이션","highlightWord":"요금제 큐레이션","tabs":["추천","0 청년","시니어","키즈"],"plan":{"badge":"다이렉트 플랜","name":"다이렉트5G 62","data":"데이터 무제한 + 추가 테더링 60GB","price":"월 62,000원","ctaText":"자세히 보기"},"perks":["T 멤버십 VIP","FLO, Wavve, T 우주패스 5,000원 할인(택2)","월 33,000원 프로모션 혜택","워치 / 태블릿 이용요금 무료 (1회선)"]}
+7. faq-accordion (자주 묻는 질문 Q/A 클릭 아코디언):
+   {"type":"faq-accordion","title":"자주 묻는 질문","faqs":[{"q":"주간 특가 모델은 언제 변경되나요?","a":"주간 특가는 매주 운영되며, 대상 모델과 판매 기간은 주간 특가 영역에서 확인할 수 있어요."},{"q":"품절된 상품은 다시 구매할 수 있나요?","a":"재고 소진 모델은 재입고 시점에 따라 재오픈될 수 있어요."},{"q":"다른 혜택과 중복으로 받을 수 있나요?","a":"일부 제휴 프로모션에 따라 중복 여부가 달라질 수 있어요."}]}
+8. bento-benefits | 9. product-receipts | 10. coupon-tickets | 11. event-banner | 12. steps-guide
+
+[절대 준수 규칙]
+1. 기획서의 **모든 섹션을 순서대로 빠짐없이 1:1**로 출력하세요! (예: 8개 섹션 기획서 = hero 1개 + sections 7개. 단 1개도 누락·병합 금지!)
+2. 기획서에 없는 D-Day 바·띠배너·구매 절차 가이드는 절대 지어내지 마세요 (lineBanner: null, showCountdown: false).
+3. 각 섹션의 [레이아웃 구조]에 명시된 모듈 타입을 그대로 쓰세요. KV가 배너 형태면 heroStyle은 반드시 "banner-card"로 하세요.
+4. [디자이너 추가 디렉팅]에 KV 이미지 연출 요청(예: 장바구니에서 혜택이 쏟아지는 연출)이 있으면 반드시 영문으로 상세하게 imagePrompts.kv에 반영하세요!
+5. 레퍼런스 이미지가 첨부되면 그 색감·배경 명암·포인트 컬러·3D 질감을 theme와 imagePrompts.kv에 최우선 반영하세요.
+6. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
 }
 
 function extractJson(raw) {
@@ -431,9 +433,10 @@ async function toBase64Parts(imageUrlOrDataUrl) {
 }
 
 export async function generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl = null }) {
-  if (!apiKey || !prompt) return null;
+  if (!apiKey || !prompt) return { dataUrl: null, error: 'API 키 또는 이미지 프롬프트가 비어 있습니다.' };
   const referenceImageData = await toBase64Parts(referenceImageDataUrl);
   const strictPrompt = `${prompt}\n\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks anywhere in the image. Clean studio lighting, sharp focus.`;
+  let lastError = '';
 
   const nativeModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
   for (const m of nativeModels) {
@@ -456,16 +459,22 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
           }),
         }
       );
-      if (!res.ok) continue;
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        lastError = `${m}: ${err?.error?.message || res.status}`;
+        continue;
+      }
       const d = await res.json();
       const outParts = d.candidates?.[0]?.content?.parts || [];
       for (const p of outParts) {
         const inline = p.inlineData || p.inline_data;
         if (inline?.data) {
-          return `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}`;
+          return { dataUrl: `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}`, model: m };
         }
       }
-    } catch {}
+    } catch (e) {
+      lastError = e.message;
+    }
   }
 
   try {
@@ -483,56 +492,49 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
     if (res.ok) {
       const d = await res.json();
       const b64 = d.predictions?.[0]?.bytesBase64Encoded;
-      if (b64) return `data:image/png;base64,${b64}`;
+      if (b64) return { dataUrl: `data:image/png;base64,${b64}`, model: 'imagen-3.0' };
+    } else {
+      const err = await res.json().catch(() => null);
+      lastError = `imagen-3.0: ${err?.error?.message || res.status}`;
     }
-  } catch {}
+  } catch (e) {
+    lastError = e.message;
+  }
 
-  return null;
+  return { dataUrl: null, error: lastError || 'Gemini 이미지 생성에 실패했습니다.' };
 }
 
 export async function generateOpenAiImageDirect({ apiKey, prompt }) {
-  if (!apiKey || !prompt) return null;
-  const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only. Strictly NO text, NO letters, NO numbers, NO logos, NO watermarks.`;
+  if (!apiKey || !prompt) return { dataUrl: null, error: 'OpenAI API 키가 비어 있습니다.' };
+  const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
+  let lastError = '';
 
-  // 1) gpt-image-1 시도
-  try {
-    const res = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: 'gpt-image-1',
-        prompt: strictPrompt,
-        size: '1024x1024',
-        quality: 'medium',
-      }),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      const b64 = d.data?.[0]?.b64_json;
-      if (b64) return `data:image/png;base64,${b64}`;
+  const attempts = [
+    { model: 'gpt-image-1', body: { model: 'gpt-image-1', prompt: strictPrompt, size: '1024x1024', quality: 'medium' } },
+    { model: 'dall-e-3', body: { model: 'dall-e-3', prompt: strictPrompt, size: '1024x1024', quality: 'standard', response_format: 'b64_json' } },
+  ];
+
+  for (const att of attempts) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(att.body),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        const b64 = d.data?.[0]?.b64_json;
+        if (b64) return { dataUrl: `data:image/png;base64,${b64}`, model: att.model };
+      } else {
+        const err = await res.json().catch(() => null);
+        lastError = `${att.model}: ${err?.error?.message || res.status}`;
+      }
+    } catch (e) {
+      lastError = `${att.model}: ${e.message}`;
     }
-  } catch {}
+  }
 
-  // 2) dall-e-3 폴백
-  try {
-    const res = await fetch('https://api.openai.com/v1/images/generations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model: 'dall-e-3',
-        prompt: strictPrompt,
-        size: '1024x1024',
-        response_format: 'b64_json',
-      }),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      const b64 = d.data?.[0]?.b64_json;
-      if (b64) return `data:image/png;base64,${b64}`;
-    }
-  } catch {}
-
-  return null;
+  return { dataUrl: null, error: lastError || 'OpenAI 이미지 생성에 실패했습니다.' };
 }
 
 export async function generateAiImageDirect({ provider = 'gemini', apiKey, prompt, referenceImageDataUrl = null }) {
@@ -677,23 +679,28 @@ export async function callAiClientDirect({
   // 2단계: Gemini 또는 OpenAI로 고화질 3D KV / Feature 이미지 생성
   const images = instruction ? { ...(currentImages || {}) } : {};
   let imageStatus = 'skipped';
-  const wantsNewImg = !instruction || /(이미지|키비주얼|kv|배경|그림|오브젝트|3d|사진|다시\s*그려)/i.test(instruction);
-  if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg && blueprint?.imagePrompts) {
+  let imageError = '';
+  const wantsNewImg = !instruction || /(이미지|키비주얼|kv|배경|그림|오브젝트|3d|사진|장바구니|다시\s*그려)/i.test(instruction);
+  if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg) {
     onProgress?.(`2/2단계: ${provider === 'openai' ? 'OpenAI' : 'Gemini'} AI 3D 키비주얼 이미지 렌더링 중...`);
     const hasFeatureModule = (blueprint.sections || []).some(
       (s) => s.type === 'event-banner' || s.type === 'asymmetric-hub'
     );
-    const [kvImg, featImg] = await Promise.all([
-      blueprint.imagePrompts.kv
-        ? generateAiImageDirect({ provider, apiKey, prompt: blueprint.imagePrompts.kv, referenceImageDataUrl })
-        : Promise.resolve(null),
-      hasFeatureModule && blueprint.imagePrompts.feature
+    const kvBasePrompt =
+      blueprint?.imagePrompts?.kv ||
+      `High-end 3D commercial studio render key visual for Korean flagship smartphone promotion, glossy 3D objects, clean pastel lighting`;
+    const kvPrompt = customPrompt ? `${kvBasePrompt}. Visual direction: ${customPrompt}` : kvBasePrompt;
+
+    const [kvRes, featRes] = await Promise.all([
+      generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl }),
+      hasFeatureModule && blueprint?.imagePrompts?.feature
         ? generateAiImageDirect({ provider, apiKey, prompt: blueprint.imagePrompts.feature, referenceImageDataUrl })
-        : Promise.resolve(null),
+        : Promise.resolve({ dataUrl: null }),
     ]);
-    if (kvImg) images.kv = kvImg;
-    if (featImg) images.feature = featImg;
-    imageStatus = kvImg ? 'generated' : 'fallback_svg';
+    if (kvRes?.dataUrl) images.kv = kvRes.dataUrl;
+    if (featRes?.dataUrl) images.feature = featRes.dataUrl;
+    imageStatus = kvRes?.dataUrl ? 'generated' : 'fallback_svg';
+    imageError = kvRes?.error || '';
   }
 
   const html = renderBlueprintToHtml(blueprint, { layoutMode, images });
@@ -708,6 +715,7 @@ export async function callAiClientDirect({
     blueprint,
     images,
     imageStatus,
+    imageError,
     html,
     engine: provider,
   };
