@@ -818,6 +818,7 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
 
   function buildTreeNode(el, sectionGroup, isRoot = false) {
     if (!el || el.nodeType !== 1) return null;
+    if (el.dataset?.studioUi) return null;
     const tag = el.tagName.toLowerCase();
     if (['script', 'style', 'meta', 'link', 'head', 'title', 'noscript'].includes(tag)) return null;
 

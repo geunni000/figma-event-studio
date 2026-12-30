@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=15';
+} from './figma-bridge.js?v=17';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -12,9 +12,9 @@ import {
   testFigmaTokenDirect,
   callAiClientDirect,
   generateAiImageDirect,
-} from './client-engine.js?v=15';
-import { composeWithTdsComponents } from './tds-components.js?v=15';
-import { renderBlueprintToHtml } from './module-renderer.js?v=15';
+} from './client-engine.js?v=17';
+import { composeWithTdsComponents } from './tds-components.js?v=17';
+import { renderBlueprintToHtml } from './module-renderer.js?v=17';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -34,6 +34,17 @@ const state = {
   includeFooter: true,
   generateAiImages: true,
   referenceImageDataUrl: null,
+  lockColorPalette: false,
+  colorPalette: {
+    primary: '#3617CE',
+    accent: '#FF404E',
+    tint: '#F6F7FB',
+    dark: '#181B2C',
+  },
+  selectMode: true,
+  selectedSection: null, // { key, index, label }
+  inlineEditActive: false,
+  activeInlineEl: null,
   zoom: 'fit',
   showGuide: true,
   mood: 'AI 자유 제안',
@@ -435,6 +446,7 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         if (doc?.body && typeof ResizeObserver !== 'undefined') {
           new ResizeObserver(syncPcHeight).observe(doc.body);
         }
+        attachCanvasSectionPicker(pcIframe);
       } catch {}
     });
   };
@@ -467,6 +479,7 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
           if (doc?.body && typeof ResizeObserver !== 'undefined') {
             new ResizeObserver(syncMoHeight).observe(doc.body);
           }
+          attachCanvasSectionPicker(moIframe);
         } catch {}
       });
     };
@@ -475,6 +488,420 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
 
   setExportEnabled(true);
   saveAutosave();
+}
+
+function parseSectionDescriptor(el) {
+  const key = el.dataset?.section || '';
+  if (!key) return null;
+  const headingEl = el.querySelector('h1, h2, h3, .m-hl-title, .m-line-main');
+  const rawHeading = headingEl ? headingEl.textContent.replace(/\s+/g, ' ').trim().slice(0, 26) : '';
+  if (key === 'hero') {
+    return { key, index: 'hero', label: `상단 KV · ${rawHeading || '히어로 배너'}` };
+  }
+  if (key === 'line-banner') {
+    return { key, index: 'line-banner', label: `띠배너 · ${rawHeading || '라인 배너'}` };
+  }
+  const idxMatch = key.match(/-(\d+)$/);
+  const idx = idxMatch ? Number(idxMatch[1]) : null;
+  const prefix = idx !== null ? `섹션 ${idx + 1}` : key;
+  return {
+    key,
+    index: idx !== null ? idx : key,
+    label: rawHeading ? `${prefix} · ${rawHeading}` : prefix,
+  };
+}
+
+function syncSelectionHighlight() {
+  const iframes = [$('previewIframe'), $('moPreviewIframe')].filter(Boolean);
+  for (const ifr of iframes) {
+    const doc = ifr.contentDocument;
+    if (!doc) continue;
+    doc.querySelectorAll('[data-studio-selected]').forEach((el) => el.removeAttribute('data-studio-selected'));
+    doc.querySelectorAll('[data-studio-inline-edit]').forEach((el) => el.removeAttribute('data-studio-inline-edit'));
+    if (state.selectedSection?.key) {
+      const target = doc.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+      if (target) {
+        target.setAttribute('data-studio-selected', '1');
+        if (state.inlineEditActive) {
+          target.setAttribute('data-studio-inline-edit', '1');
+        }
+      }
+    }
+  }
+}
+
+function updateSelectedSectionUi() {
+  const bar = $('selectedSectionBar');
+  const lbl = $('selectedSectionLabel');
+  const input = $('refineInput');
+  const inlineBtn = $('btnInlineEditSec');
+  const upBtn = $('btnMoveSecUp');
+  const downBtn = $('btnMoveSecDown');
+  const delBtn = $('btnDeleteSec');
+
+  if (!bar) return;
+  if (!state.selectedSection) {
+    bar.classList.add('hidden');
+    if (input) input.placeholder = '예: 히어로를 딥그린 톤으로, 상품 할인율 더 강조해줘';
+    syncSelectionHighlight();
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  if (lbl) lbl.textContent = state.selectedSection.label;
+  if (input) {
+    input.placeholder = `[${state.selectedSection.label}] 영역 수정 지시 입력 (예: 배경색 변경, 3열로 변경)`;
+  }
+  if (inlineBtn) {
+    inlineBtn.textContent = state.inlineEditActive ? '✅ 편집 내용 저장' : '✏️ 텍스트·스타일 직접 편집';
+    inlineBtn.classList.toggle('active-toggle', state.inlineEditActive);
+  }
+  const styleBar = $('inlineStyleToolbar');
+  if (styleBar) {
+    styleBar.classList.toggle('hidden', !state.inlineEditActive);
+  }
+
+  const isSectionIdx = typeof state.selectedSection.index === 'number';
+  const totalSecs = state.currentBlueprint?.sections?.length || 0;
+  const canDomMove = state.selectedSection.index !== 'hero' && state.selectedSection.index !== 'line-banner';
+  if (upBtn) upBtn.disabled = totalSecs ? !isSectionIdx || state.selectedSection.index <= 0 : !canDomMove;
+  if (downBtn) downBtn.disabled = totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove;
+  if (delBtn) delBtn.disabled = state.selectedSection.index === 'hero';
+  syncSelectionHighlight();
+}
+
+function clearSelectedSection() {
+  if (state.inlineEditActive) {
+    commitInlineTextEdits(false);
+  }
+  state.selectedSection = null;
+  state.inlineEditActive = false;
+  updateSelectedSectionUi();
+}
+
+function selectCanvasSection(secInfo) {
+  if (state.inlineEditActive && state.selectedSection?.key !== secInfo?.key) {
+    commitInlineTextEdits(false);
+  }
+  state.selectedSection = secInfo;
+  updateSelectedSectionUi();
+  $('refineInput')?.focus();
+  showToast(`🎯 [${secInfo.label}] 영역 선택됨 — 이 영역만 AI 수정하거나 텍스트를 직접 고칠 수 있습니다.`, 3400);
+}
+
+function attachCanvasSectionPicker(iframe) {
+  const doc = iframe?.contentDocument;
+  if (!doc || !doc.head || !doc.body) return;
+
+  if (!doc.getElementById('studio-picker-style')) {
+    const st = doc.createElement('style');
+    st.id = 'studio-picker-style';
+    st.setAttribute('data-studio-ui', '1');
+    st.textContent = `
+      [data-studio-hover="1"] { outline: 3px dashed #8b5cf6 !important; outline-offset: -3px !important; cursor: pointer !important; }
+      [data-studio-selected="1"] { outline: 4px solid #8b5cf6 !important; outline-offset: -4px !important; box-shadow: inset 0 0 0 9999px rgba(139, 92, 246, 0.045) !important; }
+      [data-studio-inline-edit="1"] { outline: 4px solid #22c55e !important; outline-offset: -4px !important; box-shadow: inset 0 0 0 9999px rgba(34, 197, 94, 0.05) !important; }
+      [data-studio-inline-edit="1"] [contenteditable="true"]:focus { outline: 2px solid #22c55e !important; border-radius: 4px; background: rgba(34, 197, 94, 0.08); }
+    `;
+    doc.head.appendChild(st);
+  }
+
+  let tagEl = doc.getElementById('studioHoverTag');
+  if (!tagEl) {
+    tagEl = doc.createElement('div');
+    tagEl.id = 'studioHoverTag';
+    tagEl.setAttribute('data-studio-ui', '1');
+    tagEl.style.cssText =
+      'position:fixed;top:8px;left:8px;z-index:99999;pointer-events:none;background:#8b5cf6;color:#fff;font:700 13px/1 Pretendard,sans-serif;padding:7px 12px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,0.28);display:none;';
+    doc.body.appendChild(tagEl);
+  }
+
+  let lastHover = null;
+  const clearHover = () => {
+    if (lastHover) {
+      lastHover.removeAttribute('data-studio-hover');
+      lastHover = null;
+    }
+    if (tagEl) tagEl.style.display = 'none';
+  };
+
+  doc.addEventListener('mousemove', (e) => {
+    if (!state.selectMode || state.inlineEditActive) {
+      clearHover();
+      return;
+    }
+    const sec = e.target?.closest?.('[data-section]');
+    if (!sec || /^tds-(gnb|event-title|notice|bottom-nav|footer)$/.test(sec.dataset.section || '')) {
+      clearHover();
+      return;
+    }
+    if (lastHover !== sec) {
+      clearHover();
+      lastHover = sec;
+      sec.setAttribute('data-studio-hover', '1');
+    }
+    const desc = parseSectionDescriptor(sec);
+    if (desc && tagEl) {
+      const r = sec.getBoundingClientRect();
+      tagEl.textContent = `🎯 클릭하여 선택 · ${desc.label}`;
+      tagEl.style.display = 'block';
+      tagEl.style.top = `${Math.max(8, Math.min(r.top + 10, doc.documentElement.clientHeight - 40))}px`;
+      tagEl.style.left = `${Math.max(12, r.left + 14)}px`;
+    }
+  });
+
+  doc.addEventListener('mouseleave', clearHover);
+
+  doc.addEventListener(
+    'click',
+    (e) => {
+      if (!state.selectMode || state.inlineEditActive) return;
+      const sec = e.target?.closest?.('[data-section]');
+      if (!sec) return;
+      const key = sec.dataset.section || '';
+      if (/^tds-(gnb|event-title|notice|bottom-nav|footer)$/.test(key)) {
+        showToast('GNB · 유의사항 · Footer는 좌측 [TDS 공식 컴포넌트] 체크박스로 ON/OFF 할 수 있습니다.');
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const desc = parseSectionDescriptor(sec);
+      if (desc) selectCanvasSection(desc);
+    },
+    true
+  );
+
+  syncSelectionHighlight();
+}
+
+function commitInlineTextEdits(showFeedback = true) {
+  const ifr = getActiveIframe();
+  const doc = ifr?.contentDocument;
+  state.inlineEditActive = false;
+
+  if (doc) {
+    doc.querySelectorAll('[contenteditable="true"]').forEach((el) => el.removeAttribute('contenteditable'));
+    doc.querySelectorAll('[data-studio-selected],[data-studio-hover],[data-studio-inline-edit]').forEach((el) => {
+      el.removeAttribute('data-studio-selected');
+      el.removeAttribute('data-studio-hover');
+      el.removeAttribute('data-studio-inline-edit');
+    });
+
+    // 수정된 본문을 깨끗하게 추출해 PC/MO 양쪽과 Figma 복사에 반영
+    const clone = doc.documentElement.cloneNode(true);
+    clone.querySelectorAll('[data-studio-ui="1"]').forEach((n) => n.remove());
+    let serialized = `<!DOCTYPE html>\n${clone.outerHTML}`;
+    serialized = serialized
+      .replace(/<!--TDS_SHELL_STYLE_START-->[\s\S]*?<!--TDS_SHELL_STYLE_END-->/g, '')
+      .replace(/<!--TDS_GNB_START-->[\s\S]*?<!--TDS_GNB_END-->/g, '')
+      .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
+      .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '')
+      .replace(/<!--TDS_STAGE_OPEN--><div class="tds-event-stage[^"]*">/g, '')
+      .replace(/<\/div><!--TDS_STAGE_CLOSE-->/g, '');
+    state.rawBodyHtml = serialized;
+    renderHtmlInPreview(serialized);
+    if (showFeedback) {
+      showToast('✅ 직접 수정한 텍스트가 PC·MO 및 Figma 복사에 반영되었습니다!');
+    }
+  }
+  updateSelectedSectionUi();
+}
+
+function rgbStrToHex(rgb = '') {
+  const m = rgb.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!m) return null;
+  return `#${[m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function setActiveInlineElement(el) {
+  state.activeInlineEl = el || null;
+  const hint = $('activeElHint');
+  if (!el) {
+    if (hint) hint.textContent = '텍스트나 카드를 클릭해 수정하세요 · 위치 이동:';
+    return;
+  }
+  const ifr = getActiveIframe();
+  const win = ifr?.contentWindow;
+  if (win) {
+    const cs = win.getComputedStyle(el);
+    const tc = rgbStrToHex(cs.color);
+    const bc = rgbStrToHex(cs.backgroundColor);
+    if (tc && $('elTextColor')) $('elTextColor').value = tc;
+    if (bc && $('elBgColor')) $('elBgColor').value = bc;
+    const label = (el.textContent || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 14);
+    if (hint) hint.textContent = `선택 요소 [${label || el.tagName}] (${Math.round(parseFloat(cs.fontSize) || 16)}px) · 이동:`;
+  }
+}
+
+function toggleInlineTextEdit() {
+  if (!state.selectedSection) return;
+  if (state.inlineEditActive) {
+    state.activeInlineEl = null;
+    commitInlineTextEdits(true);
+    return;
+  }
+
+  const ifr = getActiveIframe();
+  const doc = ifr?.contentDocument;
+  if (!doc) return;
+  const target = doc.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+  if (!target) return;
+
+  state.inlineEditActive = true;
+  state.activeInlineEl = target;
+  target.querySelectorAll('h1, h2, h3, h4, p, span, a, li, strong, button, div').forEach((el) => {
+    const hasDirectText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+    if (hasDirectText) {
+      el.setAttribute('contenteditable', 'true');
+    }
+  });
+  const onSelectInlineEl = (e) => {
+    if (!state.inlineEditActive) return;
+    if (e.target.tagName === 'A' || e.target.tagName === 'BUTTON') {
+      e.preventDefault();
+    }
+    setActiveInlineElement(e.target);
+  };
+  target.addEventListener('mousedown', onSelectInlineEl);
+  target.addEventListener('focusin', onSelectInlineEl);
+  setActiveInlineElement(target.querySelector('h1, h2, h3') || target);
+  updateSelectedSectionUi();
+  showToast('✏️ 직접 편집 ON! 문구 클릭해 수정·색상/크기/이미지/위치 이동 후 [편집 내용 저장]을 누르세요.', 4800);
+}
+
+function nudgeActiveInlineEl(dx, dy, reset = false) {
+  const el = state.activeInlineEl;
+  if (!el) {
+    showToast('먼저 편집 모드에서 이동할 텍스트나 카드를 클릭해주세요.');
+    return;
+  }
+  if (reset) {
+    el.dataset.nudgeX = '0';
+    el.dataset.nudgeY = '0';
+    el.style.transform = '';
+    return;
+  }
+  const nx = (Number(el.dataset.nudgeX) || 0) + dx;
+  const ny = (Number(el.dataset.nudgeY) || 0) + dy;
+  el.dataset.nudgeX = String(nx);
+  el.dataset.nudgeY = String(ny);
+  el.style.transform = `translate(${nx}px, ${ny}px)`;
+}
+
+function replaceImageInSelectedSection(file) {
+  if (!file || !file.type?.startsWith('image/') || !state.selectedSection) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    const ifr = getActiveIframe();
+    const doc = ifr?.contentDocument;
+    const sec = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+    if (!sec) return;
+    const existingImg =
+      (state.activeInlineEl?.tagName === 'IMG' ? state.activeInlineEl : null) || sec.querySelector('img');
+    if (existingImg) {
+      existingImg.src = dataUrl;
+    } else {
+      const box = sec.querySelector('.m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame, .m-hub-main-visual, .m-event-bn-visual, .m-sc-visual, .m-col-visual');
+      if (box) {
+        box.innerHTML = `<img src="${dataUrl}" alt="Custom Visual" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+      } else {
+        showToast('이 섹션에서 교체할 이미지 영역을 찾지 못했습니다.');
+        return;
+      }
+    }
+    if (state.selectedSection.index === 'hero') {
+      state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
+    }
+    showToast('🖼️ 이미지를 교체했습니다! [편집 내용 저장]을 눌러 확정하세요.');
+  };
+  reader.readAsDataURL(file);
+}
+
+function moveSelectedSection(delta) {
+  if (!state.selectedSection) return;
+  if (typeof state.selectedSection.index === 'number' && state.currentBlueprint?.sections?.length) {
+    const secs = state.currentBlueprint.sections;
+    const idx = state.selectedSection.index;
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= secs.length) return;
+    const [moved] = secs.splice(idx, 1);
+    secs.splice(nextIdx, 0, moved);
+
+    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
+      layoutMode: state.layoutMode,
+      images: state.currentImages,
+    });
+    const baseKey = state.selectedSection.key.replace(/-\d+$/, '');
+    state.selectedSection = {
+      ...state.selectedSection,
+      key: `${baseKey}-${nextIdx}`,
+      index: nextIdx,
+      label: state.selectedSection.label.replace(/^섹션 \d+/, `섹션 ${nextIdx + 1}`),
+    };
+    renderHtmlInPreview(nextHtml);
+    updateSelectedSectionUi();
+    showToast(`섹션 순서를 ${delta < 0 ? '위로' : '아래로'} 이동했습니다.`);
+    return;
+  }
+
+  // Blueprint가 없는 HTML에서도 DOM 섹션 순서 직접 이동!
+  const ifr = getActiveIframe();
+  const doc = ifr?.contentDocument;
+  const target = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+  if (!target || !target.parentElement) return;
+  const siblings = Array.from(target.parentElement.children).filter(
+    (c) => c.dataset?.section && !/^tds-/.test(c.dataset.section) && c.dataset.section !== 'hero'
+  );
+  const pos = siblings.indexOf(target);
+  const nextPos = pos + delta;
+  if (pos === -1 || nextPos < 0 || nextPos >= siblings.length) {
+    showToast('더 이상 이동할 수 없는 위치입니다.');
+    return;
+  }
+  if (delta < 0) {
+    target.parentElement.insertBefore(target, siblings[nextPos]);
+  } else {
+    target.parentElement.insertBefore(target, siblings[nextPos].nextSibling);
+  }
+  commitInlineTextEdits(false);
+  showToast(`섹션 순서를 ${delta < 0 ? '위로' : '아래로'} 이동했습니다.`);
+}
+
+function deleteSelectedSection() {
+  if (!state.selectedSection) return;
+  if (state.selectedSection.index === 'hero') {
+    showToast('상단 KV(히어로) 영역은 삭제할 수 없습니다.');
+    return;
+  }
+  if (state.currentBlueprint) {
+    if (state.selectedSection.index === 'line-banner') {
+      state.currentBlueprint.lineBanner = null;
+    } else if (typeof state.selectedSection.index === 'number' && Array.isArray(state.currentBlueprint.sections)) {
+      state.currentBlueprint.sections.splice(state.selectedSection.index, 1);
+    }
+    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
+      layoutMode: state.layoutMode,
+      images: state.currentImages,
+    });
+    const removedName = state.selectedSection.label;
+    state.selectedSection = null;
+    state.inlineEditActive = false;
+    renderHtmlInPreview(nextHtml);
+    updateSelectedSectionUi();
+    showToast(`🗑️ [${removedName}] 영역을 삭제했습니다.`);
+    return;
+  }
+  // Blueprint 없는 경우 DOM에서 직접 제거
+  const ifr = getActiveIframe();
+  const doc = ifr?.contentDocument;
+  const target = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+  if (target) {
+    target.remove();
+    commitInlineTextEdits(false);
+    clearSelectedSection();
+    showToast('🗑️ 선택한 영역을 삭제했습니다.');
+  }
 }
 
 function renderConceptBanner(concept, engine) {
@@ -603,6 +1030,146 @@ async function fetchFigmaLink() {
   }
 }
 
+function rgbToHex(r, g, b) {
+  return `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function extractColorPaletteFromImage(img) {
+  const c = document.createElement('canvas');
+  const size = 64;
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, size, size);
+  const { data } = ctx.getImageData(0, 0, size, size);
+
+  const buckets = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 180) continue;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const sat = max === 0 ? 0 : (max - min) / max;
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    // 너무 희거나 완전 검정은 브랜드 포인트에서 제외
+    if (lum > 0.94 || lum < 0.08 || sat < 0.2) continue;
+    const qr = Math.round(r / 24) * 24;
+    const qg = Math.round(g / 24) * 24;
+    const qb = Math.round(b / 24) * 24;
+    const key = `${qr},${qg},${qb}`;
+    const prev = buckets.get(key) || { r: 0, g: 0, b: 0, count: 0, score: 0 };
+    prev.r += r;
+    prev.g += g;
+    prev.b += b;
+    prev.count += 1;
+    prev.score += 1 + sat * 2.2;
+    buckets.set(key, prev);
+  }
+
+  const ranked = Array.from(buckets.values())
+    .map((b) => ({
+      r: Math.round(b.r / b.count),
+      g: Math.round(b.g / b.count),
+      b: Math.round(b.b / b.count),
+      score: b.score,
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  const p = ranked[0] || { r: 54, g: 23, b: 206 };
+  const a =
+    ranked.find((x) => Math.hypot(x.r - p.r, x.g - p.g, x.b - p.b) > 95) ||
+    ranked[1] || { r: Math.min(255, p.r + 45), g: Math.max(0, p.g - 20), b: Math.max(0, p.b - 20) };
+
+  const primary = rgbToHex(p.r, p.g, p.b);
+  const accent = rgbToHex(a.r, a.g, a.b);
+  // 연한 틴트 (93% 화이트 + 7% 메인 컬러)
+  const tint = rgbToHex(255 * 0.93 + p.r * 0.07, 255 * 0.93 + p.g * 0.07, 255 * 0.93 + p.b * 0.07);
+  // 다크 카드 (메인 컬러 딥 톤)
+  const dark = rgbToHex(18 + p.r * 0.14, 18 + p.g * 0.14, 24 + p.b * 0.16);
+  return { primary, accent, tint, dark };
+}
+
+function syncColorPaletteUi() {
+  if ($('colorPrimary')) $('colorPrimary').value = state.colorPalette.primary;
+  if ($('colorAccent')) $('colorAccent').value = state.colorPalette.accent;
+  if ($('colorTint')) $('colorTint').value = state.colorPalette.tint;
+  if ($('colorDark')) $('colorDark').value = state.colorPalette.dark;
+  if ($('chkLockColorPalette')) $('chkLockColorPalette').checked = state.lockColorPalette;
+}
+
+function applyColorPaletteToCurrentPreview() {
+  const pal = state.colorPalette;
+  state.lockColorPalette = true;
+  syncColorPaletteUi();
+
+  if (state.currentBlueprint) {
+    state.currentBlueprint.theme = {
+      ...(state.currentBlueprint.theme || {}),
+      primary: pal.primary,
+      accent: pal.accent,
+      sectionTint: pal.tint,
+      sectionSoft: pal.tint,
+      darkSurface: pal.dark,
+      badgeBg: pal.accent,
+      badgeText: '#FFFFFF',
+      heroBgGradient: `radial-gradient(circle at 22% 28%, ${pal.accent}33 0%, transparent 48%), linear-gradient(135deg, ${pal.tint} 0%, #FFFFFF 55%, ${pal.primary}22 100%)`,
+      heroTextColor: '#111111',
+    };
+    if (state.currentBlueprint.concept) {
+      state.currentBlueprint.concept.palette = [pal.primary, pal.accent, pal.tint, pal.dark, '#FFFFFF'];
+      renderConceptBanner(state.currentBlueprint.concept, state.currentEngine);
+    }
+    const html = renderBlueprintToHtml(state.currentBlueprint, {
+      layoutMode: state.layoutMode,
+      images: state.currentImages,
+    });
+    renderHtmlInPreview(html);
+    showToast(`🎨 레퍼런스 컬러(${pal.primary} / ${pal.accent})를 현재 화면에 즉시 적용했습니다!`);
+    return;
+  }
+
+  if (state.rawBodyHtml) {
+    const cleaned = state.rawBodyHtml.replace(/<!--STUDIO_COLOR_OVERRIDE_START-->[\s\S]*?<!--STUDIO_COLOR_OVERRIDE_END-->/g, '');
+    const css = `<!--STUDIO_COLOR_OVERRIDE_START--><style>
+      .ev-hero, .m-hero, .m-hero-banner-card { background: radial-gradient(circle at 22% 28%, ${pal.accent}33 0%, transparent 48%), linear-gradient(135deg, ${pal.tint} 0%, #FFFFFF 55%, ${pal.primary}22 100%) !important; color: #111111 !important; }
+      .ev-hero-pill, .m-hero-pill { color: #111111 !important; border-color: rgba(17,17,17,0.16) !important; background: rgba(255,255,255,0.75) !important; }
+      .ev-section-tint, .m-bg-tint, .m-bg-soft { background: ${pal.tint} !important; }
+      .ev-bento-dark, .m-bento-dark, .m-hub-main, .m-shelf-promo, .m-plan-main { background: linear-gradient(145deg, ${pal.dark} 0%, ${pal.primary} 100%) !important; }
+      .ev-accent-word, .m-accent, .m-sc-disc-val, .m-col-tv { color: ${pal.accent} !important; }
+      .m-tab-pill.is-active, .ev-hero-badge, .m-hero-badge, .m-cta-solid { background: ${pal.primary} !important; border-color: ${pal.primary} !important; color: #FFFFFF !important; }
+    </style><!--STUDIO_COLOR_OVERRIDE_END-->`;
+    const nextHtml = cleaned.includes('</head>') ? cleaned.replace('</head>', `${css}\n</head>`) : `${css}\n${cleaned}`;
+    renderHtmlInPreview(nextHtml);
+    showToast(`🎨 레퍼런스 컬러(${pal.primary} / ${pal.accent})를 현재 화면에 즉시 적용했습니다!`);
+  }
+}
+
+function extractColorFromUploadedFile(file, applyImmediately = true) {
+  if (!file || !file.type?.startsWith('image/')) {
+    showToast('이미지 파일(PNG, JPG, WebP)을 선택해주세요.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const extracted = extractColorPaletteFromImage(img);
+      state.colorPalette = extracted;
+      state.lockColorPalette = true;
+      syncColorPaletteUi();
+      if (applyImmediately && (state.currentBlueprint || state.rawBodyHtml)) {
+        applyColorPaletteToCurrentPreview();
+      } else {
+        showToast(`🎨 컬러 자동 추출 완료! (메인 ${extracted.primary} / 포인트 ${extracted.accent})`);
+      }
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+}
+
 function setReferenceImageFile(file) {
   if (!file || !file.type?.startsWith('image/')) {
     showToast('이미지 파일(PNG, JPG, WebP)만 첨부할 수 있습니다.');
@@ -631,7 +1198,13 @@ function setReferenceImageFile(file) {
       if (thumb) thumb.src = compressed;
       $('refEmptyView')?.classList.add('hidden');
       $('refPreviewView')?.classList.remove('hidden');
-      showToast('🎨 레퍼런스 이미지 첨부 완료! 색감과 무드를 맞춰 생성합니다.');
+
+      // 레퍼런스 이미지에서 대표 컬러 팔레트도 자동 추출해 컬러 고정 ON!
+      const extracted = extractColorPaletteFromImage(img);
+      state.colorPalette = extracted;
+      state.lockColorPalette = true;
+      syncColorPaletteUi();
+      showToast(`🎨 레퍼런스 첨부 + 컬러 자동 추출 완료! (메인 ${extracted.primary} / 포인트 ${extracted.accent})`, 4200);
     };
     img.onerror = () => showToast('레퍼런스 이미지를 읽지 못했습니다.');
     img.src = String(reader.result || '');
@@ -702,6 +1275,7 @@ async function generatePage() {
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         onProgress: (msg) => {
           txt.textContent = `⏳ ${msg}`;
@@ -758,6 +1332,7 @@ async function refinePage() {
           currentImages: state.currentImages,
           specText: $('specTextarea').value.trim(),
           instruction,
+          targetSection: state.selectedSection,
           canvasWidth: 1920,
           contentWidth: 1180,
           layoutMode: state.layoutMode,
@@ -778,12 +1353,14 @@ async function refinePage() {
         currentImages: state.currentImages,
         specText: $('specTextarea').value.trim(),
         instruction,
+        targetSection: state.selectedSection,
         canvasWidth: 1920,
         contentWidth: 1180,
         layoutMode: state.layoutMode,
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         onProgress: (msg) => {
           btn.textContent = msg.includes('2/2') ? '이미지 렌더 중...' : '반영 중...';
@@ -1297,6 +1874,84 @@ async function init() {
     state.showGuide = !state.showGuide;
     updateGuideOverlay();
   });
+
+  $('btnSelectMode')?.addEventListener('click', () => {
+    state.selectMode = !state.selectMode;
+    $('btnSelectMode').classList.toggle('active-toggle', state.selectMode);
+    if (!state.selectMode) clearSelectedSection();
+    showToast(
+      state.selectMode
+        ? '🎯 영역 선택 모드 ON — 캔버스에서 수정할 섹션을 클릭하세요.'
+        : '영역 선택 모드 OFF — 탭·아코디언을 자유롭게 클릭할 수 있습니다.'
+    );
+  });
+  $('btnClearSelectedSec')?.addEventListener('click', clearSelectedSection);
+  $('btnInlineEditSec')?.addEventListener('click', toggleInlineTextEdit);
+  $('btnMoveSecUp')?.addEventListener('click', () => moveSelectedSection(-1));
+  $('btnMoveSecDown')?.addEventListener('click', () => moveSelectedSection(1));
+  $('btnDeleteSec')?.addEventListener('click', deleteSelectedSection);
+
+  // 인라인 요소 스타일 편집 & 위치 이동
+  $('elTextColor')?.addEventListener('input', (e) => {
+    if (state.activeInlineEl) state.activeInlineEl.style.color = e.target.value;
+  });
+  $('elBgColor')?.addEventListener('input', (e) => {
+    if (state.activeInlineEl) state.activeInlineEl.style.background = e.target.value;
+  });
+  $('btnElFontUp')?.addEventListener('click', () => {
+    if (!state.activeInlineEl) return;
+    const win = getActiveIframe()?.contentWindow;
+    const cur = win ? parseFloat(win.getComputedStyle(state.activeInlineEl).fontSize) || 18 : 18;
+    state.activeInlineEl.style.fontSize = `${Math.min(96, Math.round(cur + 2))}px`;
+    setActiveInlineElement(state.activeInlineEl);
+  });
+  $('btnElFontDown')?.addEventListener('click', () => {
+    if (!state.activeInlineEl) return;
+    const win = getActiveIframe()?.contentWindow;
+    const cur = win ? parseFloat(win.getComputedStyle(state.activeInlineEl).fontSize) || 18 : 18;
+    state.activeInlineEl.style.fontSize = `${Math.max(10, Math.round(cur - 2))}px`;
+    setActiveInlineElement(state.activeInlineEl);
+  });
+  $('btnElBold')?.addEventListener('click', () => {
+    if (!state.activeInlineEl) return;
+    const win = getActiveIframe()?.contentWindow;
+    const cur = win ? parseInt(win.getComputedStyle(state.activeInlineEl).fontWeight, 10) || 400 : 400;
+    state.activeInlineEl.style.fontWeight = cur >= 700 ? '400' : '800';
+  });
+  $('btnElReplaceImg')?.addEventListener('click', () => $('elReplaceImgInput')?.click());
+  $('elReplaceImgInput')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) replaceImageInSelectedSection(f);
+    e.target.value = '';
+  });
+  $('btnElNudgeLeft')?.addEventListener('click', () => nudgeActiveInlineEl(-8, 0));
+  $('btnElNudgeRight')?.addEventListener('click', () => nudgeActiveInlineEl(8, 0));
+  $('btnElNudgeUp')?.addEventListener('click', () => nudgeActiveInlineEl(0, -8));
+  $('btnElNudgeDown')?.addEventListener('click', () => nudgeActiveInlineEl(0, 8));
+  $('btnElResetPos')?.addEventListener('click', () => nudgeActiveInlineEl(0, 0, true));
+
+  // 컬러 레퍼런스 팔레트 바인딩
+  const bindColorInput = (id, key) => {
+    $(id)?.addEventListener('input', (e) => {
+      state.colorPalette[key] = e.target.value;
+      state.lockColorPalette = true;
+      if ($('chkLockColorPalette')) $('chkLockColorPalette').checked = true;
+    });
+  };
+  bindColorInput('colorPrimary', 'primary');
+  bindColorInput('colorAccent', 'accent');
+  bindColorInput('colorTint', 'tint');
+  bindColorInput('colorDark', 'dark');
+  $('chkLockColorPalette')?.addEventListener('change', (e) => {
+    state.lockColorPalette = Boolean(e.target.checked);
+  });
+  $('btnPickColorImg')?.addEventListener('click', () => $('colorRefFileInput')?.click());
+  $('colorRefFileInput')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) extractColorFromUploadedFile(f, true);
+    e.target.value = '';
+  });
+  $('btnApplyColorsNow')?.addEventListener('click', applyColorPaletteToCurrentPreview);
 
   window.addEventListener('resize', () => {
     if (state.zoom === 'fit' && state.currentHtml) {

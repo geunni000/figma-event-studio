@@ -1037,6 +1037,164 @@ html, body {
   gap: 8px;
 }
 
+/* Selected Section Bar (Interactive Canvas Picker) */
+.selected-sec-bar {
+  background: rgba(139, 92, 246, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  border-radius: 9px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.selected-sec-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selected-sec-badge {
+  background: var(--figma);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.selected-sec-name {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e9d5ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected-sec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.selected-sec-actions .btn-xs {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.btn-danger-xs {
+  color: #fca5a5 !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+
+.btn-danger-xs:hover {
+  background: rgba(248, 113, 113, 0.16) !important;
+}
+
+/* Color Reference Palette */
+.color-ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.check-chip-sm {
+  padding: 2px 8px;
+  font-size: 10.5px;
+}
+
+.color-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.color-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+
+.color-slot input[type="color"] {
+  width: 28px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.color-slot span {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.color-ref-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.color-ref-actions .btn {
+  flex: 1;
+}
+
+/* Inline Style Toolbar */
+.inline-style-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(139, 92, 246, 0.28);
+}
+
+.inline-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-color-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.mini-color-btn input[type="color"] {
+  width: 18px;
+  height: 16px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mini-hint {
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-right: 2px;
+}
+
 /* Toast */
 .toast {
   position: fixed;

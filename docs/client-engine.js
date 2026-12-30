@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=15';
-import { renderBlueprintToHtml } from './module-renderer.js?v=15';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=17';
+import { renderBlueprintToHtml } from './module-renderer.js?v=17';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -507,11 +507,14 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
 export async function generateOpenAiImageDirect({ apiKey, prompt }) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'OpenAI API 키가 비어 있습니다.' };
   const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
-  let lastError = '';
+  const errors = [];
 
+  // OpenAI 최신 Images API는 response_format 파라미터 없이 b64_json 또는 url을 반환
   const attempts = [
     { model: 'gpt-image-1', body: { model: 'gpt-image-1', prompt: strictPrompt, size: '1024x1024', quality: 'medium' } },
-    { model: 'dall-e-3', body: { model: 'dall-e-3', prompt: strictPrompt, size: '1024x1024', quality: 'standard', response_format: 'b64_json' } },
+    { model: 'gpt-image-1-mini', body: { model: 'gpt-image-1-mini', prompt: strictPrompt, size: '1024x1024', quality: 'medium' } },
+    { model: 'dall-e-3', body: { model: 'dall-e-3', prompt: strictPrompt, size: '1024x1024', quality: 'standard' } },
+    { model: 'dall-e-2', body: { model: 'dall-e-2', prompt: strictPrompt, size: '1024x1024' } },
   ];
 
   for (const att of attempts) {
@@ -523,18 +526,28 @@ export async function generateOpenAiImageDirect({ apiKey, prompt }) {
       });
       if (res.ok) {
         const d = await res.json();
-        const b64 = d.data?.[0]?.b64_json;
-        if (b64) return { dataUrl: `data:image/png;base64,${b64}`, model: att.model };
+        const item = d.data?.[0];
+        if (item?.b64_json) {
+          return { dataUrl: `data:image/png;base64,${item.b64_json}`, model: att.model };
+        }
+        if (item?.url) {
+          // Figma 복사 호환을 위해 가능하면 data URL로 변환, CORS 차단 시 원본 URL 바로 사용
+          const parts = await toBase64Parts(item.url);
+          if (parts?.base64) {
+            return { dataUrl: `data:${parts.mimeType};base64,${parts.base64}`, model: att.model };
+          }
+          return { dataUrl: item.url, model: att.model };
+        }
       } else {
         const err = await res.json().catch(() => null);
-        lastError = `${att.model}: ${err?.error?.message || res.status}`;
+        errors.push(`${att.model}: ${err?.error?.message || res.status}`);
       }
     } catch (e) {
-      lastError = `${att.model}: ${e.message}`;
+      errors.push(`${att.model}: ${e.message}`);
     }
   }
 
-  return { dataUrl: null, error: lastError || 'OpenAI 이미지 생성에 실패했습니다.' };
+  return { dataUrl: null, error: errors.join(' / ') || 'OpenAI 이미지 생성에 실패했습니다.' };
 }
 
 export async function generateAiImageDirect({ provider = 'gemini', apiKey, prompt, referenceImageDataUrl = null }) {
@@ -557,8 +570,10 @@ export async function callAiClientDirect({
   priority = 'pc',
   previewImageUrl = null,
   referenceImageDataUrl = null,
+  colorPalette = null,
   generateAiImages = true,
   instruction = null,
+  targetSection = null,
   currentBlueprint = null,
   currentImages = {},
   onProgress = null,
@@ -576,17 +591,34 @@ export async function callAiClientDirect({
   }
 
   const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority);
+  const colorPromptNotice = colorPalette
+    ? `[필수 컬러 레퍼런스 팔레트 — 반드시 이 HEX 사용!]\n- primary(메인): ${colorPalette.primary}\n- accent(포인트): ${colorPalette.accent}\n- sectionTint(배경틴트): ${colorPalette.tint}\n- darkSurface(다크카드): ${colorPalette.dark}\n- heroBgGradient와 imagePrompts.kv에도 위 컬러 톤을 중심 색상으로 반드시 반영하세요.\n`
+    : '';
+  const targetSectionNotice = targetSection
+    ? `\n\n[선택된 수정 대상 영역 — 매우 중요!]\n- 선택된 영역 ID: ${targetSection.key}\n- 영역 이름: ${targetSection.label}\n- 섹션 인덱스: ${
+        targetSection.index === 'hero'
+          ? 'hero (상단 키비주얼 영역)'
+          : targetSection.index === 'line-banner'
+          ? 'lineBanner (상단 띠배너)'
+          : `sections[${targetSection.index}]`
+      }\n- **반드시 위 선택된 영역만 수정하고, 나머지 다른 모든 섹션과 카피·순서는 기존 설계도 JSON 그대로 100% 유지하세요!**\n- 선택된 영역이 hero이고 이미지/연출 수정 요청이면 imagePrompts.kv도 함께 업데이트하세요.`
+    : '';
+
   const userPrompt = instruction
-    ? `[수정 요청]\n${instruction}\n\n[기존 설계도 JSON]\n${
+    ? `[수정 요청]\n${instruction}${targetSectionNotice}\n${colorPromptNotice}\n[기존 설계도 JSON]\n${
         currentBlueprint ? JSON.stringify(currentBlueprint) : '(없음)'
       }\n\n[원본 기획서]\n${specText}\n\n위 수정 요청만 정교하게 반영해 최신 설계도 JSON을 반환하세요.`
     : `${mood && mood !== 'AI 자유 제안' ? `[선호 무드]: ${mood}\n` : ''}${
         customPrompt ? `[디자이너 추가 디렉팅]: ${customPrompt}\n` : ''
-      }${
+      }${colorPromptNotice}${
         referenceImageDataUrl ? '[스타일 레퍼런스 첨부됨]: 첨부 이미지의 색감·조명·3D 무드를 최우선 반영하세요.\n' : ''
       }[피그마 기획서]\n${specText}`;
 
-  onProgress?.('1/2단계: 기획서 와이어프레임 분석 & 1:1 모듈 설계 중...');
+  onProgress?.(
+    targetSection
+      ? `선택한 [${targetSection.label}] 영역만 정밀 수정 중...`
+      : '1/2단계: 기획서 와이어프레임 분석 & 1:1 모듈 설계 중...'
+  );
 
   const [figmaImage, referenceImage] = await Promise.all([
     instruction ? Promise.resolve(null) : toBase64Parts(previewImageUrl),
@@ -676,6 +708,31 @@ export async function callAiClientDirect({
 
   const blueprint = extractJson(text);
 
+  // 컬러 레퍼런스 팔레트가 고정되어 있으면 theme에 강제 적용 (AI가 임의 컬러로 이탈하지 않게 보장!)
+  if (colorPalette && blueprint) {
+    blueprint.theme = {
+      ...(blueprint.theme || {}),
+      primary: colorPalette.primary,
+      accent: colorPalette.accent,
+      sectionTint: colorPalette.tint,
+      sectionSoft: colorPalette.tint,
+      darkSurface: colorPalette.dark,
+      badgeBg: colorPalette.accent,
+      badgeText: '#FFFFFF',
+      heroBgGradient: `radial-gradient(circle at 22% 28%, ${colorPalette.accent}33 0%, transparent 48%), linear-gradient(135deg, ${colorPalette.tint} 0%, #FFFFFF 55%, ${colorPalette.primary}1F 100%)`,
+      heroTextColor: '#111111',
+    };
+    if (blueprint.concept) {
+      blueprint.concept.palette = [
+        colorPalette.primary,
+        colorPalette.accent,
+        colorPalette.tint,
+        colorPalette.dark,
+        '#FFFFFF',
+      ];
+    }
+  }
+
   // 2단계: Gemini 또는 OpenAI로 고화질 3D KV / Feature 이미지 생성
   const images = instruction ? { ...(currentImages || {}) } : {};
   let imageStatus = 'skipped';
@@ -689,7 +746,10 @@ export async function callAiClientDirect({
     const kvBasePrompt =
       blueprint?.imagePrompts?.kv ||
       `High-end 3D commercial studio render key visual for Korean flagship smartphone promotion, glossy 3D objects, clean pastel lighting`;
-    const kvPrompt = customPrompt ? `${kvBasePrompt}. Visual direction: ${customPrompt}` : kvBasePrompt;
+    const colorHint = colorPalette
+      ? ` Dominant color palette: ${colorPalette.primary} and ${colorPalette.accent} on a clean ${colorPalette.tint} background.`
+      : '';
+    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${colorHint}`;
 
     const [kvRes, featRes] = await Promise.all([
       generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl }),
