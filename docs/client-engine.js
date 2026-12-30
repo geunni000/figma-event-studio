@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=21';
-import { renderBlueprintToHtml } from './module-renderer.js?v=21';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=22';
+import { renderBlueprintToHtml } from './module-renderer.js?v=22';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -504,46 +504,99 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
   return { dataUrl: null, error: lastError || 'Gemini 이미지 생성에 실패했습니다.' };
 }
 
+async function discoverOpenAiImageModels(apiKey) {
+  try {
+    const res = await fetch('https://api.openai.com/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const ids = (data.data || [])
+      .map((m) => String(m?.id || ''))
+      .filter((id) => /image/i.test(id) && !/(edit|mask|dall-e|audio|realtime|transcribe)/i.test(id));
+    // 최신 세대(gpt-image-2.5 / gpt-image-2 등) 우선 정렬
+    ids.sort((a, b) => {
+      const score = (s) =>
+        (/gpt-image-3/i.test(s) ? 500 : /gpt-image-2\.5-flare/i.test(s) ? 450 : /gpt-image-2\.5/i.test(s) ? 420 : /gpt-image-2/i.test(s) ? 350 : /chatgpt-image/i.test(s) ? 300 : /gpt-image/i.test(s) ? 200 : 100) +
+        (s.includes('latest') ? 10 : 0) -
+        (s.includes('202') ? 5 : 0);
+      return score(b) - score(a);
+    });
+    return ids.slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 export async function generateOpenAiImageDirect({ apiKey, prompt }) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'OpenAI API 키가 비어 있습니다.' };
   const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
   const errors = [];
 
-  // OpenAI 최신 Images API는 response_format 파라미터 없이 b64_json 또는 url을 반환
-  const attempts = [
-    { model: 'gpt-image-1', body: { model: 'gpt-image-1', prompt: strictPrompt, size: '1024x1024', quality: 'medium' } },
-    { model: 'gpt-image-1-mini', body: { model: 'gpt-image-1-mini', prompt: strictPrompt, size: '1024x1024', quality: 'medium' } },
-    { model: 'dall-e-3', body: { model: 'dall-e-3', prompt: strictPrompt, size: '1024x1024', quality: 'standard' } },
-    { model: 'dall-e-2', body: { model: 'dall-e-2', prompt: strictPrompt, size: '1024x1024' } },
+  // 1) 사용자 OpenAI 계정에서 실제 활성화된 최신 이미지 모델 자동 탐색 + 최신 2026 모델 우선 폴백
+  const discovered = await discoverOpenAiImageModels(apiKey);
+  const candidateModels = [
+    ...new Set([
+      ...discovered,
+      'gpt-image-2.5-flare',
+      'gpt-image-2.5-sunburst',
+      'gpt-image-2',
+    ]),
   ];
 
-  for (const att of attempts) {
+  for (const model of candidateModels) {
     try {
       const res = await fetch('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(att.body),
+        body: JSON.stringify({ model, prompt: strictPrompt, n: 1, size: '1024x1024' }),
       });
       if (res.ok) {
         const d = await res.json();
         const item = d.data?.[0];
         if (item?.b64_json) {
-          return { dataUrl: `data:image/png;base64,${item.b64_json}`, model: att.model };
+          return { dataUrl: `data:image/png;base64,${item.b64_json}`, model };
         }
         if (item?.url) {
-          // Figma 복사 호환을 위해 가능하면 data URL로 변환, CORS 차단 시 원본 URL 바로 사용
           const parts = await toBase64Parts(item.url);
           if (parts?.base64) {
-            return { dataUrl: `data:${parts.mimeType};base64,${parts.base64}`, model: att.model };
+            return { dataUrl: `data:${parts.mimeType};base64,${parts.base64}`, model };
           }
-          return { dataUrl: item.url, model: att.model };
+          return { dataUrl: item.url, model };
         }
       } else {
         const err = await res.json().catch(() => null);
-        errors.push(`${att.model}: ${err?.error?.message || res.status}`);
+        errors.push(`${model}: ${err?.error?.message || res.status}`);
       }
     } catch (e) {
-      errors.push(`${att.model}: ${e.message}`);
+      errors.push(`${model}: ${e.message}`);
+    }
+  }
+
+  // 2) 폴백: OpenAI Responses API의 image_generation 툴 호출
+  for (const respModel of ['gpt-4.1-mini', 'gpt-4.1']) {
+    try {
+      const res = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model: respModel,
+          input: `Generate one clean 3D commercial product visual image with no text: ${strictPrompt}`,
+          tools: [{ type: 'image_generation' }],
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        const imgOut = (d.output || []).find((o) => o?.type === 'image_generation_call' && o?.result);
+        if (imgOut?.result) {
+          return { dataUrl: `data:image/png;base64,${imgOut.result}`, model: `${respModel}:image_generation` };
+        }
+      } else {
+        const err = await res.json().catch(() => null);
+        errors.push(`responses(${respModel}): ${err?.error?.message || res.status}`);
+      }
+    } catch (e) {
+      errors.push(`responses(${respModel}): ${e.message}`);
     }
   }
 

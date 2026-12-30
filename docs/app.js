@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=21';
+} from './figma-bridge.js?v=22';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -13,9 +13,9 @@ import {
   callAiClientDirect,
   generateAiImageDirect,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=21';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=21';
-import { renderBlueprintToHtml } from './module-renderer.js?v=21';
+} from './client-engine.js?v=22';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=22';
+import { renderBlueprintToHtml } from './module-renderer.js?v=22';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
