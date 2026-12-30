@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=25';
-import { renderBlueprintToHtml } from './module-renderer.js?v=25';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=26';
+import { renderBlueprintToHtml } from './module-renderer.js?v=26';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -831,7 +831,14 @@ export async function callAiClientDirect({
   const images = instruction ? { ...(currentImages || {}) } : {};
   let imageStatus = 'skipped';
   let imageError = '';
-  const wantsNewImg = !instruction || /(이미지|키비주얼|kv|배경|그림|오브젝트|3d|사진|장바구니|다시\s*그려)/i.test(instruction);
+  const kvPromptChanged =
+    Boolean(blueprint?.imagePrompts?.kv) &&
+    blueprint.imagePrompts.kv !== currentBlueprint?.imagePrompts?.kv;
+  const hasVisualKeyword =
+    /(이미지|키비주얼|kv|배경|그림|오브제|오브젝트|3d|사진|장바구니|동전|선물|쿠폰|소품|아이템|연출|튀어|쏟아|비주얼|효과|느낌|화려|다시\s*그려|새로\s*뽑)/i.test(
+      instruction || ''
+    );
+  const wantsNewImg = !instruction || hasVisualKeyword || (targetSection?.index === 'hero' && kvPromptChanged);
   if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg) {
     onProgress?.(`2/2단계: ${provider === 'openai' ? 'OpenAI' : 'Gemini'} AI 3D 키비주얼 이미지 렌더링 중...`);
     const hasFeatureModule = (blueprint.sections || []).some(
@@ -844,7 +851,8 @@ export async function callAiClientDirect({
       ? ` Dominant color palette: ${colorPalette.primary} and ${colorPalette.accent} on a clean ${colorPalette.tint} background.`
       : '';
     const placementHint = buildSamsungKvCompositionHint(kvPlacement, kvTextAlign);
-    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${colorHint}${placementHint}`;
+    const refineVisualHint = instruction && targetSection?.index === 'hero' ? `. Visual request: ${instruction}` : '';
+    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint}`;
     const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([

@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=25';
+} from './figma-bridge.js?v=26';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=25';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=25';
-import { renderBlueprintToHtml } from './module-renderer.js?v=25';
+} from './client-engine.js?v=26';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=26';
+import { renderBlueprintToHtml } from './module-renderer.js?v=26';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -318,7 +318,6 @@ function setExportEnabled(enabled) {
   if (regenBtn) {
     const canGenImg =
       enabled &&
-      Boolean(state.currentBlueprint) &&
       (state.settings.provider === 'gemini' ||
         state.settings.provider === 'openai' ||
         (state.backendAvailable && Boolean(state.serverDefaults?.hasGeminiKey)));
@@ -1861,21 +1860,27 @@ async function refinePage() {
 }
 
 async function regenerateKvImageOnly() {
-  if (!state.currentBlueprint) {
-    showToast('먼저 AI 모드로 기획전 화면을 생성해주세요.');
+  if (!state.currentHtml && !state.currentBlueprint) {
+    showToast('먼저 기획전 화면을 생성해주세요.');
     return;
   }
-  const prompt =
-    state.currentBlueprint.imagePrompts?.kv ||
+  const userKvPrompt = $('kvPromptInput')?.value?.trim() || '';
+  const basePrompt =
+    state.currentBlueprint?.imagePrompts?.kv ||
     `High-end studio 3D commercial product visual for ${state.currentTitle}, vibrant lighting, clean background`;
+  const colorHint = state.lockColorPalette
+    ? ` Dominant color palette: ${state.colorPalette.primary} and ${state.colorPalette.accent} on a clean ${state.colorPalette.tint} background.`
+    : '';
   const compHint = buildSamsungKvCompositionHint(state.kvPlacement, state.kvTextAlign);
   const kvAspectRatio = state.kvPlacement === 'card-box' ? '4:3' : '16:9';
-  const variationPrompt = `${prompt}.${compHint} Fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
+  const variationPrompt = userKvPrompt
+    ? `High-end commercial 3D studio key visual: ${userKvPrompt}. Context: ${state.currentTitle}.${colorHint}${compHint} (seed ${Date.now() % 997})`
+    : `${basePrompt}.${colorHint}${compHint} Fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
 
   const btn = $('btnRegenKvImage');
   btn.disabled = true;
   const prevLabel = btn.textContent;
-  btn.textContent = '🎨 KV 생성 중...';
+  btn.textContent = '생성 중...';
 
   try {
     let dataUrl = null;
@@ -1907,13 +1912,18 @@ async function regenerateKvImageOnly() {
     }
 
     if (!dataUrl) {
-      throw new Error('Gemini 이미지 생성 응답이 비어 있습니다. API 키 권한/할당량을 확인해주세요.');
+      throw new Error('이미지 생성 응답이 비어 있습니다. API 키 권한/할당량을 확인해주세요.');
     }
 
+    if (userKvPrompt && state.currentBlueprint) {
+      state.currentBlueprint.imagePrompts = {
+        ...(state.currentBlueprint.imagePrompts || {}),
+        kv: userKvPrompt,
+      };
+    }
     state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
-    const nextHtml = renderCurrentBlueprintHtml();
-    renderHtmlInPreview(nextHtml);
-    showToast('🎨 새 AI 3D 키비주얼 이미지가 적용되었습니다! 레이아웃과 카피는 그대로 유지됩니다.');
+    applyKvPlacementNow(false);
+    showToast('🎨 새 KV 이미지가 적용되었습니다! 카피·레이아웃은 그대로 유지됩니다.');
   } catch (err) {
     showToast(`KV 이미지 생성 오류: ${err.message}`, 4500);
   } finally {
@@ -2466,6 +2476,11 @@ async function init() {
   });
 
   $('btnUploadKvImg')?.addEventListener('click', () => $('kvUploadImgInput')?.click());
+  $('kvPromptInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !$('btnRegenKvImage')?.disabled) {
+      regenerateKvImageOnly();
+    }
+  });
   $('kvUploadImgInput')?.addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) uploadKvImageFile(f);
