@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=22';
+} from './figma-bridge.js?v=23';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -13,13 +13,14 @@ import {
   callAiClientDirect,
   generateAiImageDirect,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=22';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=22';
-import { renderBlueprintToHtml } from './module-renderer.js?v=22';
+} from './client-engine.js?v=23';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=23';
+import { renderBlueprintToHtml } from './module-renderer.js?v=23';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
+const THEME_KEY = 'figma_event_studio_theme_v1';
 
 const state = {
   backendAvailable: false,
@@ -607,11 +608,35 @@ function clearSelectedSection() {
   updateSelectedSectionUi();
 }
 
+function switchSidebarTab(tabName = 'spec') {
+  document.querySelectorAll('#sidebarTabs .sb-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.sbtab === tabName);
+  });
+  $('sbPaneSpec')?.classList.toggle('hidden', tabName !== 'spec');
+  $('sbPaneDesign')?.classList.toggle('hidden', tabName !== 'design');
+  $('sbPaneEdit')?.classList.toggle('hidden', tabName !== 'edit');
+}
+
+function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', next === 'dark' ? '#16181f' : '#ffffff');
+  const icon = $('themeIcon');
+  const label = $('themeLabel');
+  if (icon) icon.textContent = next === 'dark' ? '☀️' : '🌙';
+  if (label) label.textContent = next === 'dark' ? '라이트' : '다크';
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {}
+}
+
 function selectCanvasSection(secInfo) {
   if (state.inlineEditActive && state.selectedSection?.key !== secInfo?.key) {
     commitInlineTextEdits(false);
   }
   state.selectedSection = secInfo;
+  switchSidebarTab('edit');
   updateSelectedSectionUi();
   $('refineInput')?.focus();
   showToast(`🎯 [${secInfo.label}] 영역 선택됨 — 이 영역만 AI 수정하거나 텍스트를 직접 고칠 수 있습니다.`, 3400);
@@ -1934,7 +1959,9 @@ async function init() {
   }
 
   // Event bindings
-  $('btnSaveSnapshot').addEventListener('click', () => {
+  $('btnSaveSnapshot').addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (!state.currentHtml) {
       showToast('보관할 생성 화면이 없습니다.');
       return;
@@ -2223,6 +2250,42 @@ async function init() {
     btn.classList.add('active');
     state.mood = btn.dataset.mood;
   });
+
+  // 라이트 / 다크 테마 초기화 & 전환
+  let savedTheme = 'light';
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY) || 'light';
+  } catch {}
+  applyTheme(savedTheme);
+  $('btnToggleTheme')?.addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  // 좌측 3단계 사이드바 탭 전환
+  $('sidebarTabs')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.sb-tab');
+    if (!btn) return;
+    switchSidebarTab(btn.dataset.sbtab);
+  });
+
+  // 상단 내보내기·파일 드롭다운
+  const exportBtn = $('btnToggleExportMenu');
+  const exportMenu = $('exportDropdown');
+  if (exportBtn && exportMenu) {
+    exportBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportMenu.classList.toggle('hidden');
+    });
+    exportMenu.addEventListener('click', () => {
+      exportMenu.classList.add('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest?.('#exportMenuWrap')) {
+        exportMenu.classList.add('hidden');
+      }
+    });
+  }
 
   // Tabs
   document.querySelectorAll('.tab').forEach((tab) => {
