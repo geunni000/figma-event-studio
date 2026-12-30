@@ -62,7 +62,7 @@ export function extractStickyCtasFromSpec(specText = '', eventTitle = '') {
   };
 }
 
-export function extractNoticeGroupsFromSpec(specText = '') {
+export function extractNoticeGroupsFromSpec(specText = '', strict = false) {
   const lines = String(specText)
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -86,6 +86,7 @@ export function extractNoticeGroupsFromSpec(specText = '') {
       continue;
     }
     if (inNoticeSection) {
+      if(strict && /^\[(기획자 메모|레이아웃 구조|이미지 슬롯)\]/.test(line))continue;
       if (line.startsWith('### ') || line.startsWith('[소제목]')) {
         const sub = line.replace(/^(###\s*|\[소제목\]\s*)/, '').trim();
         if (sub) {
@@ -109,6 +110,7 @@ export function extractNoticeGroupsFromSpec(specText = '') {
   }
 
   const validGroups = groups.filter((g) => g.items.length > 0);
+  if(strict)return validGroups;
   if (validGroups.length > 0) {
     if (validGroups.length === 1) {
       validGroups.push({

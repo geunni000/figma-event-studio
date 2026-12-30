@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=26" />
+  <link rel="stylesheet" href="./styles.css?v=27" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v26</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v27</span></div>
         </div>
       </div>
 
@@ -152,6 +152,25 @@
               </div>
             </section>
 
+            <section class="panel-card guide-card">
+              <div class="panel-header">
+                <h2>TDS 디자인 가이드</h2>
+                <label><input type="checkbox" id="guideOn" checked> 적용</label>
+              </div>
+              <div id="guideBody">
+                <div class="guide-row"><span id="guideName">가이드 불러오는 중…</span>
+                  <button type="button" class="btn btn-secondary btn-sm" id="guidePick">MD 교체</button>
+                  <input hidden type="file" id="guideUpload" accept=".md,text/markdown">
+                  <button type="button" class="btn btn-ghost btn-sm" id="guideReset">기본값</button>
+                </div>
+                <select id="guideCase" aria-label="참고 기획전"></select>
+                <div class="guide-reference"><strong id="guideMatch"></strong><div id="guideTips"></div></div>
+                <label><input id="guideLock" type="checkbox" checked> 기획서 원문·순서 유지</label>
+                <label><input id="guideQA" type="checkbox" checked> 시안 생성 후 문구·금액 대조</label>
+                <small>AI에는 공통 지침과 선택된 사례의 디자인 특징을 전달해요. 로컬 모드는 기본 서식과 사례별 테마를 사용해요. 교체한 MD는 이 탭에서만 유지돼요.</small>
+              </div>
+            </section>
+
             <section class="panel-card">
               <div class="panel-header">
                 <h2>비주얼 무드 &amp; 디렉팅</h2>
@@ -215,7 +234,7 @@
                     <span>Footer</span>
                   </label>
                   <label class="check-chip">
-                    <input id="chkIncludeSticky" type="checkbox" checked />
+                    <input id="chkIncludeSticky" type="checkbox" />
                     <span>스티키 · 플로팅</span>
                   </label>
                 </div>
@@ -418,6 +437,7 @@
 
         <!-- Sticky Generate Footer -->
         <div class="sidebar-footer">
+          <details id="guideReport" aria-live="polite"></details>
           <button id="btnGenerate" class="btn btn-generate">
             <span id="generateBtnText">✨ 기획서대로 화면 생성하기</span>
           </button>
@@ -618,6 +638,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=27"></script>
 </body>
 </html>

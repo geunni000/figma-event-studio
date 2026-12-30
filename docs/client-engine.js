@@ -1,3 +1,4 @@
+import {guardedEdit} from './design-guide.js?v=27';
 /**
  * 브라우저 단독 실행 엔진 v14 (GitHub Pages 정적 배포용)
  * - Figma 와이어프레임 기획서 자동 섹션 언래핑 & 공간 레이아웃 분석 (04-1 콘셉트 + 05 PC 와이어프레임 1:1 추출)
@@ -6,8 +7,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=26';
-import { renderBlueprintToHtml } from './module-renderer.js?v=26';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=27';
+import { renderBlueprintToHtml } from './module-renderer.js?v=27';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -647,6 +648,7 @@ export function buildSamsungKvCompositionHint(kvPlacement = 'bg-seamless', kvTex
 }
 
 export async function callAiClientDirect({
+  guide = null,
   provider,
   apiKey,
   model,
@@ -674,7 +676,7 @@ export async function callAiClientDirect({
 }) {
   if (provider === 'local' || !apiKey) {
     return generateLocalClientPage({
-      specText,
+      guide, colorPalette, specText,
       mood,
       customPrompt: instruction || customPrompt,
       canvasWidth,
@@ -684,7 +686,7 @@ export async function callAiClientDirect({
     });
   }
 
-  const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority);
+  const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority) + (guide?.prompt || '');
   const colorPromptNotice = colorPalette
     ? `[필수 컬러 레퍼런스 팔레트 — 반드시 이 HEX 사용!]\n- primary(메인): ${colorPalette.primary}\n- accent(포인트): ${colorPalette.accent}\n- sectionTint(배경틴트): ${colorPalette.tint}\n- darkSurface(다크카드): ${colorPalette.dark}\n- heroBgGradient와 imagePrompts.kv에도 위 컬러 톤을 중심 색상으로 반드시 반영하세요.\n`
     : '';
@@ -800,7 +802,15 @@ export async function callAiClientDirect({
     text = d.content?.map((c) => c.text || '').join('') || '';
   }
 
-  const blueprint = extractJson(text);
+  const candidate = extractJson(text);
+  const blueprint = guide?.lock && instruction && currentBlueprint
+    ? guardedEdit(currentBlueprint,candidate,targetSection) : candidate;
+  if(guide && blueprint)blueprint.preserveCopy=Boolean(guide.lock);
+  if (guide?.lock && !instruction) {
+    const count = (specText.match(/^## +\[섹션 +\d+\]/gm)||[]).length;
+    const got = 1 + (blueprint.sections?.length||0) + (blueprint.lineBanner?1:0);
+    if(count && got!==count)throw Error('섹션 수가 달라 적용을 중단했어요. 기획서 '+count+'개 / AI '+got+'개. 다시 생성해 주세요.');
+  }
 
   // 컬러 레퍼런스 팔레트가 고정되어 있으면 theme에 강제 적용 (AI가 임의 컬러로 이탈하지 않게 보장!)
   if (colorPalette && blueprint) {
@@ -838,7 +848,7 @@ export async function callAiClientDirect({
     /(이미지|키비주얼|kv|배경|그림|오브제|오브젝트|3d|사진|장바구니|동전|선물|쿠폰|소품|아이템|연출|튀어|쏟아|비주얼|효과|느낌|화려|다시\s*그려|새로\s*뽑)/i.test(
       instruction || ''
     );
-  const wantsNewImg = !instruction || hasVisualKeyword || (targetSection?.index === 'hero' && kvPromptChanged);
+  const wantsNewImg = !instruction || ((!guide?.lock || !targetSection || targetSection.index==='hero') && (hasVisualKeyword || (targetSection?.index==='hero' && kvPromptChanged)));
   if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg) {
     onProgress?.(`2/2단계: ${provider === 'openai' ? 'OpenAI' : 'Gemini'} AI 3D 키비주얼 이미지 렌더링 중...`);
     const hasFeatureModule = (blueprint.sections || []).some(
@@ -852,7 +862,7 @@ export async function callAiClientDirect({
       : '';
     const placementHint = buildSamsungKvCompositionHint(kvPlacement, kvTextAlign);
     const refineVisualHint = instruction && targetSection?.index === 'hero' ? `. Visual request: ${instruction}` : '';
-    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint}`;
+    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint} ${guide?.kv||''}`;
     const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([

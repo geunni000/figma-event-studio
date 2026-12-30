@@ -1489,3 +1489,19 @@ html, body {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
   z-index: 200;
 }
+
+.guide-card {font-size:12px;color:var(--text-muted)}
+.guide-card label,.guide-row {display:flex;align-items:center;gap:6px}
+.guide-card label {cursor:pointer;margin:7px 0;color:var(--text)}
+.guide-card input[type=checkbox]{accent-color:var(--primary)}
+.guide-row span{flex:1;min-width:0;overflow-wrap:anywhere}
+.guide-card .btn{font-size:11px;padding:5px 8px}
+#guideCase{margin:10px 0;width:100%;min-width:0;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px;font-size:12px}
+.guide-reference{background:var(--primary-soft);padding:11px;border-radius:8px;line-height:1.55;overflow-wrap:anywhere;margin-bottom:12px}
+#guideMatch{color:var(--text)}
+#guideTips{white-space:pre-line;margin-top:5px}
+.guide-card small{display:block;line-height:1.55;font-size:11px}
+#guideReport:empty{display:none}
+#guideReport{font-size:12px;margin:0 0 8px;max-height:145px;overflow:auto;color:var(--text);overflow-wrap:anywhere;flex-shrink:0}
+#guideReport summary{cursor:pointer;font-weight:650}
+#guideReport p{margin:6px 0;color:var(--text-muted)}
