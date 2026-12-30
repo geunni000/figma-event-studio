@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#181a20" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div>
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v18</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v19</span></div>
           <div class="brand-sub">피그마 기획서 → HTML/CSS 이벤트 페이지 → 피그마 프레임 복사</div>
         </div>
       </div>
@@ -153,6 +153,15 @@
                 <input id="chkIncludeFooter" type="checkbox" checked />
                 <span>Footer</span>
               </label>
+              <label class="check-chip">
+                <input id="chkIncludeSticky" type="checkbox" checked />
+                <span>스티키 버튼 · 플로팅</span>
+              </label>
+            </div>
+            <div class="segmented segmented-3" id="stickyStyleSegment" style="margin-top:8px;">
+              <button type="button" class="seg-btn active" data-sticky="split">버튼 나눔형</button>
+              <button type="button" class="seg-btn" data-sticky="pill">문구+버튼형</button>
+              <button type="button" class="seg-btn" data-sticky="box">색 버튼형</button>
             </div>
           </div>
 
@@ -503,6 +512,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=18"></script>
+  <script type="module" src="./app.js?v=19"></script>
 </body>
 </html>

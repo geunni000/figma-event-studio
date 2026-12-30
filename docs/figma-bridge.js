@@ -178,7 +178,9 @@ function getSemanticLayerName(el, canvasWidth = 1920) {
       hero: 'Section / 01. Hero KV',
       'line-banner': 'Section / Line Banner',
       'tds-notice': 'Section / Notice (꼭 확인하세요)',
-      'tds-bottom-nav': 'Bottom Nav',
+      'tds-sticky': 'Sticky CTA Bar',
+      'tds-floating': 'Floating Quick Buttons',
+      'tds-bottom-nav': 'Prev / Next Events',
       'tds-footer': 'Footer',
     };
     if (secMap[sec]) return secMap[sec];

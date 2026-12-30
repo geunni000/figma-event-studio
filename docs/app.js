@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=18';
+} from './figma-bridge.js?v=19';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -12,9 +12,9 @@ import {
   testFigmaTokenDirect,
   callAiClientDirect,
   generateAiImageDirect,
-} from './client-engine.js?v=18';
-import { composeWithTdsComponents } from './tds-components.js?v=18';
-import { renderBlueprintToHtml } from './module-renderer.js?v=18';
+} from './client-engine.js?v=19';
+import { composeWithTdsComponents } from './tds-components.js?v=19';
+import { renderBlueprintToHtml } from './module-renderer.js?v=19';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -32,6 +32,8 @@ const state = {
   includeGnb: true,
   includeNotice: true,
   includeFooter: true,
+  includeSticky: true,
+  stickyStyle: 'split',
   generateAiImages: true,
   referenceImageDataUrl: null,
   lockColorPalette: false,
@@ -94,6 +96,8 @@ function getCurrentProjectSnapshot() {
     includeGnb: state.includeGnb,
     includeNotice: state.includeNotice,
     includeFooter: state.includeFooter,
+    includeSticky: state.includeSticky,
+    stickyStyle: state.stickyStyle,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
@@ -130,6 +134,8 @@ function applyProjectSnapshot(snap, silent = false) {
   state.includeGnb = snap.includeGnb !== undefined ? snap.includeGnb : true;
   state.includeNotice = snap.includeNotice !== undefined ? snap.includeNotice : true;
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
+  state.includeSticky = snap.includeSticky !== undefined ? snap.includeSticky : true;
+  state.stickyStyle = snap.stickyStyle || 'split';
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
   state.currentBlueprint = snap.blueprint || null;
@@ -141,6 +147,11 @@ function applyProjectSnapshot(snap, silent = false) {
   if ($('chkIncludeGnb')) $('chkIncludeGnb').checked = state.includeGnb;
   if ($('chkIncludeNotice')) $('chkIncludeNotice').checked = state.includeNotice;
   if ($('chkIncludeFooter')) $('chkIncludeFooter').checked = state.includeFooter;
+  if ($('chkIncludeSticky')) $('chkIncludeSticky').checked = state.includeSticky;
+  document.querySelectorAll('#stickyStyleSegment .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.sticky === state.stickyStyle);
+  });
+  $('stickyStyleSegment')?.classList.toggle('hidden', !state.includeSticky);
 
   document.querySelectorAll('#prioritySegment .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.priority === state.priority);
@@ -395,6 +406,8 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         includeGnb: state.includeGnb,
         includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
+        includeSticky: state.includeSticky,
+        stickyStyle: state.stickyStyle,
       });
 
   const moHtml = skipCompose
@@ -407,6 +420,8 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         includeGnb: state.includeGnb,
         includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
+        includeSticky: state.includeSticky,
+        stickyStyle: state.stickyStyle,
       });
 
   if (!skipCompose) {
@@ -631,7 +646,7 @@ function attachCanvasSectionPicker(iframe) {
       return;
     }
     const sec = e.target?.closest?.('[data-section]');
-    if (!sec || /^tds-(gnb|event-title|notice|bottom-nav|footer)$/.test(sec.dataset.section || '')) {
+    if (!sec || /^tds-(gnb|event-title|notice|bottom-nav|footer|sticky|floating)$/.test(sec.dataset.section || '')) {
       clearHover();
       return;
     }
@@ -659,8 +674,8 @@ function attachCanvasSectionPicker(iframe) {
       const sec = e.target?.closest?.('[data-section]');
       if (!sec) return;
       const key = sec.dataset.section || '';
-      if (/^tds-(gnb|event-title|notice|bottom-nav|footer)$/.test(key)) {
-        showToast('GNB · 유의사항 · Footer는 좌측 [TDS 공식 컴포넌트] 체크박스로 ON/OFF 할 수 있습니다.');
+      if (/^tds-(gnb|event-title|notice|bottom-nav|footer|sticky|floating)$/.test(key)) {
+        showToast('GNB · 유의사항 · Footer · 스티키 버튼은 좌측 [TDS 공식 컴포넌트]에서 ON/OFF 할 수 있습니다.');
         return;
       }
       e.preventDefault();
@@ -1798,6 +1813,8 @@ async function init() {
     state.includeGnb = $('chkIncludeGnb').checked;
     state.includeNotice = $('chkIncludeNotice').checked;
     state.includeFooter = $('chkIncludeFooter').checked;
+    state.includeSticky = $('chkIncludeSticky') ? $('chkIncludeSticky').checked : true;
+    $('stickyStyleSegment')?.classList.toggle('hidden', !state.includeSticky);
     if (state.rawBodyHtml || state.currentHtml) {
       renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
     }
@@ -1805,6 +1822,18 @@ async function init() {
   $('chkIncludeGnb').addEventListener('change', recomposeShell);
   $('chkIncludeNotice').addEventListener('change', recomposeShell);
   $('chkIncludeFooter').addEventListener('change', recomposeShell);
+  $('chkIncludeSticky')?.addEventListener('change', recomposeShell);
+  $('stickyStyleSegment')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    document.querySelectorAll('#stickyStyleSegment .seg-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.stickyStyle = btn.dataset.sticky || 'split';
+    if (state.rawBodyHtml || state.currentHtml) {
+      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+    }
+    saveAutosave();
+  });
 
   // 제작 우선순위 전환 (PC 1920 우선 <-> MO 720 우선)
   $('prioritySegment').addEventListener('click', (e) => {
