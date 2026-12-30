@@ -1,12 +1,13 @@
 /**
- * 브라우저 단독 실행 엔진 (GitHub Pages 정적 배포용)
- * - 1단계: 기획서 + 피그마 썸네일 + 레퍼런스 무드보드 이미지 → T 다이렉트샵 실무 섹션 모듈 설계도(Blueprint JSON)
- * - 2단계: Gemini Image API(gemini-2.5-flash-image / Imagen 폴백)로 텍스트 없는 고화질 3D KV·피처 이미지 생성
+ * 브라우저 단독 실행 엔진 v14 (GitHub Pages 정적 배포용)
+ * - Figma 와이어프레임 기획서 자동 섹션 언래핑 & 공간 레이아웃 분석 (04-1 콘셉트 + 05 PC 와이어프레임 1:1 추출)
+ * - 1단계: 기획서 + 콘셉트 썸네일 + 레퍼런스 무드보드 → 12종 실무 모듈 Blueprint JSON (1:1 와이어프레임 충실 매핑)
+ * - 2단계: Gemini Image API 또는 OpenAI Image API(gpt-image-1 / dall-e-3)로 텍스트 없는 고화질 3D KV·피처 이미지 생성
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=13';
-import { renderBlueprintToHtml } from './module-renderer.js?v=13';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=14';
+import { renderBlueprintToHtml } from './module-renderer.js?v=14';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -24,7 +25,6 @@ function parseFigmaUrlClient(rawUrl) {
   } catch {
     throw new Error('올바른 피그마 URL 형식이 아닙니다.');
   }
-  // 브랜치 링크(/design/:fileKey/branch/:branchKey/...) 우선 지원
   const branchMatch = url.pathname.match(/\/(?:design|file)\/[a-zA-Z0-9]+\/branch\/([a-zA-Z0-9]+)/);
   const match = url.pathname.match(/\/(design|file|board|slides|proto|site|make)\/([a-zA-Z0-9]+)/);
   const fileKey = branchMatch ? branchMatch[1] : match ? match[2] : null;
@@ -44,7 +44,10 @@ export async function testFigmaTokenDirect(figmaToken) {
   if (!res.ok) {
     const detail = data?.err || data?.message || `HTTP ${res.status}`;
     if (/scope|current_user/i.test(detail)) {
-      return { ok: true, warning: `토큰 형식은 유효하지만 Current user 권한이 꺼져 있습니다 (${detail}). File content: Read-only가 켜져 있으면 파일 불러오기는 가능합니다.` };
+      return {
+        ok: true,
+        warning: `토큰 형식은 유효하지만 Current user 권한이 꺼져 있습니다 (${detail}). File content: Read-only가 켜져 있으면 파일 불러오기는 가능합니다.`,
+      };
     }
     throw new Error(`토큰 인증 실패 (${res.status}): ${detail}`);
   }
@@ -55,22 +58,195 @@ export async function testFigmaTokenDirect(figmaToken) {
   };
 }
 
-function collectNodeTexts(node, bucket = []) {
+function getBox(node) {
+  return node?.absoluteBoundingBox || node?.absoluteRenderBounds || { x: 0, y: 0, width: 0, height: 0 };
+}
+
+function isMetaOrIgnoredFrame(name = '') {
+  return /^(category|description|copyright|디자인\s*참고사항|subject|title)$/i.test(name.trim());
+}
+
+function isConceptFrame(name = '') {
+  return /(콘셉|컨셉|레퍼런스|무드보드|design\s*concept|moodboard|reference)/i.test(name);
+}
+
+function collectCleanTexts(node, bucket = [], stats = { imgSlots: 0 }) {
   if (!node || node.visible === false) return bucket;
   if ((node.type === 'TEXT' || node.type === 'STICKY' || node.type === 'SHAPE_WITH_TEXT') && node.characters?.trim()) {
+    const raw = node.characters.replace(/\r?\n+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!raw) return bucket;
+    if (/^(tbd\s*img|이벤트\s*img|혜택\s*icon|icon|.+logo|copyright\s*©.*)$/i.test(raw)) {
+      if (/img/i.test(raw)) stats.imgSlots++;
+      return bucket;
+    }
     const fs = node.style?.fontSize || 14;
-    const role = node.type === 'STICKY' ? '[기획자 메모]' : fs >= 24 ? '[제목]' : fs >= 18 ? '[소제목]' : fs <= 12 ? '[안내/캡션]' : '-';
-    bucket.push(`${role} ${node.characters.trim()}`);
+    const role = node.type === 'STICKY' ? '[기획자 메모]' : fs >= 26 ? '[제목]' : fs >= 19 ? '[소제목]' : '-';
+    bucket.push(`${role} ${raw}`);
   }
   if (Array.isArray(node.children)) {
     const sorted = [...node.children].sort((a, b) => {
       const ay = a.absoluteBoundingBox?.y || 0;
       const by = b.absoluteBoundingBox?.y || 0;
-      return Math.abs(ay - by) > 24 ? ay - by : (a.absoluteBoundingBox?.x || 0) - (b.absoluteBoundingBox?.x || 0);
+      return Math.abs(ay - by) > 20 ? ay - by : (a.absoluteBoundingBox?.x || 0) - (b.absoluteBoundingBox?.x || 0);
     });
-    for (const c of sorted) collectNodeTexts(c, bucket);
+    for (const c of sorted) collectCleanTexts(c, bucket, stats);
   }
   return bucket;
+}
+
+function extractProjectNameFromCategory(root) {
+  let found = null;
+  function scan(node) {
+    if (!node || node.visible === false || found) return;
+    if (/^category$/i.test((node.name || '').trim()) && Array.isArray(node.children)) {
+      for (const item of node.children) {
+        const texts = collectCleanTexts(item, []);
+        if (/P\.NAME/i.test(texts.join(' ')) && texts.length >= 2) {
+          const candidate = texts[texts.length - 1].replace(/^(\[[^\]]+\]|-)\s*/, '').trim();
+          if (candidate && !/^P\.NAME$/i.test(candidate)) {
+            found = candidate;
+            return;
+          }
+        }
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (const c of node.children) scan(c);
+    }
+  }
+  scan(root);
+  return found;
+}
+
+function inferWireframeLayoutHint(secNode, texts, secIdx) {
+  const joined = texts.join(' ');
+  const box = getBox(secNode);
+  const directVisible = (secNode.children || []).filter((c) => c.visible !== false);
+
+  if (/(자주\s*묻는\s*질문|FAQ|\bQ\.\s*.*\bA\.)/i.test(joined)) {
+    return 'faq-accordion (자주 묻는 질문 Q/A 클릭 아코디언)';
+  }
+  if (secIdx === 0 && box.height <= 640) {
+    return 'hero:banner-card (상단 라운드 배너형 KV — 좌측 카피 + 우측 3D 키비주얼)';
+  }
+  if (/하이라이트|핵심\s*요약/i.test(joined)) {
+    return 'highlight-box (접기/펼치기 요약 하이라이트 불릿 카드)';
+  }
+  if (/(타임딜|소진\s*임박|특별\s*라인업|지금\s*구매\s*타이밍|얼마\s*안남았어요)/i.test(joined)) {
+    return 'promo-shelf (좌측 다크 프로모션 카드 + 우측 4열 컴팩트 단말 쉘프 · 1~2행)';
+  }
+  if (/(요금제\s*큐레이션|다이렉트\s*플랜|다이렉트5G)/i.test(joined) && !/실속\s*콜렉션|월\s*납부\s*금액/.test(joined)) {
+    return 'plan-curation (카테고리 탭 + 좌측 다크 요금제 카드 + 우측 4개 아이콘 혜택 리스트)';
+  }
+  if (/(실속\s*콜렉션|콜렉션|월\s*납부\s*금액)/i.test(joined) && /(추천|알뜰|시니어|키즈|0\s*청년)/.test(joined)) {
+    return 'tabbed-collection (카테고리 탭 + 가로 분할 상품 카드: 좌 단말·CTA / 우 가격 명세 3단 + 월 납부 금액)';
+  }
+
+  const bigCards = directVisible.filter((c) => {
+    const cb = getBox(c);
+    return cb.width >= 280 && cb.height >= 240;
+  });
+  if (bigCards.length === 3) {
+    const heights = bigCards.map((c) => getBox(c).height).sort((a, b) => b - a);
+    if (heights[0] >= heights[1] * 1.55) {
+      return 'asymmetric-hub (비대칭 1+2 베네핏 허브: 좌측 대형 이벤트 카드 + 우측 상하 2단 미니 카드)';
+    }
+  }
+  if (/(베네핏\s*허브|룰렛|지원금\s*미리\s*보기)/i.test(joined)) {
+    return 'asymmetric-hub (비대칭 1+2 베네핏 허브: 좌측 대형 이벤트 카드 + 우측 상하 2단 미니 카드)';
+  }
+  if (/(특가\s*쇼케이스|위클리\s*스페셜|스페셜\s*Pick)/i.test(joined)) {
+    return 'showcase-split (좌측 타이틀·서브타이틀 + 우측 2열 특가 단말 카드 + 좌우 캐러셀 화살표)';
+  }
+  const rightCards = directVisible.filter((c) => {
+    const cb = getBox(c);
+    return cb.x - box.x >= 300 && cb.width >= 260 && cb.height >= 280;
+  });
+  if (rightCards.length === 2) {
+    return 'showcase-split (좌측 타이틀·서브타이틀 + 우측 2열 상품 카드 + 캐러셀 화살표)';
+  }
+  if (/(쿠폰|할인권)/i.test(joined)) return 'coupon-tickets (쿠폰 티켓 그리드)';
+  if (/(STEP|참여\s*방법|절차)/i.test(joined)) return 'steps-guide (단계별 참여 가이드)';
+  return 'bento-benefits (혜택 카드 그리드)';
+}
+
+function extractStructuredSpecClient(rootNode, fileName = 'Untitled Figma') {
+  const conceptFrames = [];
+  const rawSections = [];
+  let kvNote = '';
+
+  function discover(node, depth = 0) {
+    if (!node || node.visible === false || depth > 8) return;
+    const name = (node.name || '').trim();
+    if (isMetaOrIgnoredFrame(name)) return;
+    if (depth >= 1 && isConceptFrame(name)) {
+      conceptFrames.push(node);
+      return;
+    }
+    if (depth >= 1 && /^section$/i.test(name)) {
+      rawSections.push(node);
+      return;
+    }
+    if (Array.isArray(node.children)) {
+      for (const c of node.children) discover(c, depth + 1);
+    }
+  }
+  discover(rootNode, 0);
+
+  let sectionsToUse = rawSections;
+  if (sectionsToUse.length === 0) {
+    sectionsToUse = (rootNode.children || []).filter(
+      (c) => c.visible !== false && !isMetaOrIgnoredFrame(c.name || '') && !isConceptFrame(c.name || '')
+    );
+  }
+  sectionsToUse.sort((a, b) => (getBox(a).y || 0) - (getBox(b).y || 0));
+
+  const projectName = extractProjectNameFromCategory(rootNode);
+  const resolvedTitle =
+    projectName ||
+    (fileName && !/^untitled$/i.test(fileName) ? fileName : null) ||
+    (rootNode.name && !/^page\s*\d+$/i.test(rootNode.name) ? rootNode.name : '이벤트 기획전');
+
+  const lines = [`# 피그마 기획서: ${resolvedTitle}`, ''];
+
+  if (conceptFrames.length > 0) {
+    const cTexts = [];
+    for (const cf of conceptFrames) collectCleanTexts(cf, cTexts);
+    const filteredConcept = cTexts
+      .filter((t) => !/\[분위기와 표현 방식|\[가져올 요소\]/.test(t))
+      .slice(0, 18);
+    if (filteredConcept.length > 0) {
+      lines.push('## [디자인 콘셉트 & 무드 방향]');
+      lines.push(...filteredConcept, '');
+    }
+  }
+
+  let secCount = 0;
+  for (const sec of sectionsToUse) {
+    const stats = { imgSlots: 0 };
+    const texts = collectCleanTexts(sec, [], stats);
+    if (texts.length === 0) continue;
+
+    if (texts.length === 1 && /KV\s*\d*안|배너\s*형태/i.test(texts[0])) {
+      kvNote = texts[0].replace(/^(\[[^\]]+\]|-)\s*/, '').trim();
+      continue;
+    }
+
+    const layoutHint = inferWireframeLayoutHint(sec, texts, secCount);
+    secCount++;
+    const headingCandidate = texts[0].replace(/^(\[[^\]]+\]|-)\s*/, '').slice(0, 32);
+    lines.push(`## [섹션 ${secCount}] ${headingCandidate}`);
+    lines.push(`[레이아웃 구조] ${layoutHint}${secCount === 1 && kvNote ? ` (${kvNote})` : ''}`);
+    if (stats.imgSlots > 0) lines.push(`[이미지 슬롯] ${stats.imgSlots}개`);
+    lines.push(...texts, '');
+  }
+
+  return {
+    resolvedTitle,
+    sectionCount: secCount,
+    conceptFrameId: conceptFrames[0]?.id || null,
+    lines,
+  };
 }
 
 export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
@@ -107,35 +283,20 @@ export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
     : data.document?.children?.[0];
   if (!target) throw new Error('피그마 프레임을 찾을 수 없습니다.');
 
-  const targetNodeId = target.id || nodeId;
+  const structured = extractStructuredSpecClient(target, data.name || 'Untitled');
+  const thumbNodeId = structured.conceptFrameId || target.id || nodeId;
 
   const [commentsRes, imgRes] = await Promise.allSettled([
     fetch(`https://api.figma.com/v1/files/${fileKey}/comments`, { headers }).then((r) => (r.ok ? r.json() : null)),
-    targetNodeId
+    thumbNodeId
       ? fetch(
-          `https://api.figma.com/v1/images/${fileKey}?ids=${encodeURIComponent(targetNodeId)}&format=png&scale=1`,
+          `https://api.figma.com/v1/images/${fileKey}?ids=${encodeURIComponent(thumbNodeId)}&format=png&scale=1`,
           { headers }
         ).then((r) => (r.ok ? r.json() : null))
       : Promise.resolve(null),
   ]);
 
-  const lines = [`# 피그마 기획서: ${data.name || 'Untitled'}`, `선택된 프레임: ${target.name || ''}`, ''];
-  const children = target.children || [];
-  let secCount = 0;
-  if (children.length >= 2) {
-    children.forEach((child) => {
-      const texts = collectNodeTexts(child, []);
-      if (texts.length) {
-        secCount++;
-        lines.push(`## [섹션 ${secCount}] ${child.name || '섹션'}`);
-        lines.push(...texts, '');
-      }
-    });
-  } else {
-    secCount = 1;
-    lines.push(`## [섹션 1] ${target.name || '기획서 본문'}`, ...collectNodeTexts(target, []));
-  }
-
+  const lines = [...structured.lines];
   if (commentsRes.status === 'fulfilled' && commentsRes.value?.comments?.length) {
     const activeComments = commentsRes.value.comments.filter((c) => !c.resolved_at && c.message?.trim()).slice(0, 15);
     if (activeComments.length) {
@@ -151,89 +312,83 @@ export async function fetchFigmaClientDirect(rawUrl, figmaToken) {
 
   return {
     fileName: data.name || 'Untitled Figma',
-    frameName: target.name || 'Frame',
-    sectionCount: secCount,
+    frameName: structured.resolvedTitle,
+    sectionCount: structured.sectionCount,
     previewImageUrl,
     specText: lines.join('\n').trim(),
   };
 }
 
 function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
-  return `당신은 SK텔레콤 T 다이렉트샵(shop.tworld.co.kr/exhibition/submain) 및 국내 최상위 디지털 에이전시의 수석 크리에이티브 디렉터입니다.
-기획서 내용과 선택적 레퍼런스 이미지를 분석해, 실무 섹션 모듈 렌더러가 픽셀 완벽하게 조립할 **디자인 설계도 JSON**을 생성하세요.
+  return `당신은 SK텔레콤 T 다이렉트샵(shop.tworld.co.kr/exhibition) 및 국내 최상위 디지털 에이전시(e-motion)의 수석 아트디렉터입니다.
+피그마 기획서(와이어프레임 섹션 순서·레이아웃 구조·디자인 콘셉트 방향)와 레퍼런스 이미지를 분석해 **기획서 레이아웃을 1:1로 충실히 재현하는 디자인 설계도 JSON**을 생성하세요.
 
-[반드시 순수 JSON 객체만 반환]
+[반드시 순수 JSON 객체만 반환 — 마크다운/설명 금지]
 {
   "concept": {
-    "title": "제안 디자인 컨셉명 (한글 20자 이내)",
+    "title": "컨셉명 (한글 20자 이내)",
     "mood": "비주얼 무드 키워드",
-    "rationale": "레퍼런스·기획서 기반 아트디렉션 설명 2문장",
+    "rationale": "기획서 콘셉트와 와이어프레임 레이아웃을 어떻게 시각화했는지 2문장 설명",
     "palette": ["#PRIMARY", "#ACCENT", "#BG", "#TINT", "#DARK"]
   },
   "theme": {
-    "bg": "#FFFFFF 또는 다크(#0D0F18)",
-    "sectionTint": "상품/강조 섹션 연한 배경 틴트 (예: #FFF4F6, #F5F2FF)",
-    "sectionSoft": "보조 섹션 배경 (예: #F3F6FF, #F8F5F0)",
-    "darkSurface": "벤토 다크 카드 배경 (예: #0D1024)",
-    "cardSurface": "카드 배경 (#FFFFFF 또는 다크시 #1A1E2E)",
+    "bg": "#FFFFFF (밝고 깔끔한 배경 기본, 다크 무드일 때만 #0D0F18)",
+    "sectionTint": "연한 섹션 배경 (예: #F6F7FB, #FFF4F6)",
+    "sectionSoft": "보조 섹션 배경 (예: #F3F6FF)",
+    "darkSurface": "다크 강조 카드 배경 (예: #181B2C)",
+    "cardSurface": "#FFFFFF",
     "primary": "메인 브랜드 컬러 HEX (예: #3617CE)",
-    "accent": "포인트 컬러 HEX (예: #FF404E)",
-    "text": "본문 HEX (대비 4.6 이상)",
-    "muted": "보조 텍스트 HEX",
-    "border": "연한 보더 HEX",
-    "heroStyle": "split-studio | centered-immersive | editorial-poster 중 컨셉에 가장 멋진 1개",
-    "heroBgGradient": "다층 radial-gradient + linear-gradient CSS",
-    "heroTextColor": "#FFFFFF",
+    "accent": "강조 포인트 컬러 HEX (예: #FF404E)",
+    "text": "#111111",
+    "muted": "#5E5E5E",
+    "border": "#E5E8F0",
+    "heroStyle": "banner-card | split-studio | centered-immersive | editorial-poster (기획서 KV가 배너 형태면 반드시 banner-card 선택!)",
+    "heroBgGradient": "세련된 다층 그라데이션 CSS 문자열 (밝고 친근한 무드면 파스텔/라이트 그라데이션 + #111111 텍스트도 가능)",
+    "heroTextColor": "#FFFFFF 또는 밝은 배경일 때 #111111 (대비 4.6 이상)",
     "badgeBg": "배지 배경 HEX",
     "badgeText": "배지 글자 HEX",
-    "highlightColor": "형광펜 밑줄 rgba(...) 문자열"
+    "highlightColor": "rgba(255, 64, 78, 0.16)"
   },
   "imagePrompts": {
-    "kv": "영문 고화질 3D 스튜디오 키비주얼 프롬프트 (3~4문장). Cinema4D/Octane commercial 3D studio render, Korean flagship promotion aesthetic, volumetric rim lighting, glossy glass & metallic objects matching the event theme. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS, NO WATERMARKS.",
-    "feature": "영문 고화질 3D 오브젝트/사은품 비주얼 프롬프트 (event-banner용). STRICTLY NO TEXT, NO LETTERS, NO WATERMARKS."
+    "kv": "영문 3D 스튜디오 키비주얼 프롬프트 (3문장). 기획서의 디자인 콘셉트(예: 둥글고 부드러운 3D 그래픽, 쇼핑카트·스마트폰·선물 오브젝트 등)를 정확히 반영. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS, NO WATERMARKS.",
+    "feature": "영문 3D 이벤트/혜택 피처 비주얼 프롬프트 (asymmetric-hub 또는 event-banner용). STRICTLY NO TEXT, NO LETTERS, NO WATERMARKS."
   },
   "hero": {
-    "eyebrow": "상단 배지 문구",
-    "titleLine1": "헤드라인 1줄 (14자 내외)",
-    "titleHighlight": "초대형 메인 타이틀",
-    "subtitle": "서브카피 1~2줄",
-    "period": "행사 기간",
-    "badges": ["혜택 배지1", "혜택 배지2"],
-    "ctaText": "메인 CTA 문구",
-    "showCountdown": true,
-    "ddayText": "D-7 · 23:59"
+    "eyebrow": "상단 배지 (기획서에 없으면 빈 문자열)",
+    "titleLine1": "헤드라인 1줄",
+    "titleHighlight": "메인 타이틀",
+    "subtitle": "서브 카피",
+    "period": "기간 (기획서에 없으면 빈 문자열)",
+    "badges": [],
+    "ctaText": "CTA 버튼 문구 (기획서 KV에 버튼이 없으면 빈 문자열)",
+    "showCountdown": false
   },
-  "lineBanner": {
-    "badge": "EVENT PICK",
-    "headline": "핵심 혜택 한 줄 강조 문구",
-    "highlight": "headline 내 강조 단어/숫자",
-    "subtext": "보조 안내 한 줄",
-    "tickets": ["태그1", "태그2"]
-  },
+  "lineBanner": null,
   "sections": [
-    {
-      "type": "bento-benefits | product-receipts | coupon-tickets | event-banner | steps-guide",
-      "eyebrow": "영문/한글 서브라벨",
-      "title": "섹션 타이틀",
-      "highlightWord": "타이틀 강조 단어",
-      "conditionTitle": "구매조건 (product-receipts일 때 선택)",
-      "conditionText": "조건 문구",
-      "cards": [{"tone": "dark | light | vivid | blue", "tag": "혜택 01", "value": "최대 50만 원", "subtitle": "소제목", "description": "설명", "tags": ["태그1", "태그2"], "ctaText": "자세히 보기"}],
-      "products": [{"badge": "BEST", "name": "상품명", "spec": "옵션", "originalPrice": "정상가", "discountHighlight": "형광펜 할인명", "discountAmount": "- 100,000원", "details": [{"label": "항목", "value": "값"}], "finalPriceLabel": "예상 혜택가", "finalPrice": "월 119,070원", "ctaText": "구매하기"}],
-      "coupons": [{"badge": "앱 전용", "value": "20,000원", "title": "쿠폰명", "condition": "조건", "ctaText": "다운받기"}],
-      "steps": [{"step": "STEP 01", "title": "단계 제목", "description": "단계 설명"}],
-      "description": "event-banner 설명",
-      "note": "event-banner 각주",
-      "ctaText": "CTA 버튼 문구"
-    }
+    // 기획서의 섹션 개수·순서·[레이아웃 구조]에 맞춰 아래 12종 중 정확히 1:1 매핑!
+    // 1) highlight-box: {"type":"highlight-box","title":"T 아울렛 스퀘어 하이라이트","bullets":["항목1","항목2","항목3","항목4","항목5"]}
+    // 2) showcase-split: {"type":"showcase-split","eyebrow":"위클리 스페셜 Pick","title":"이번 주의 특가 쇼케이스","highlightWord":"특가 쇼케이스","subtitle":"위클리 스페셜 Pick","products":[{"topPrice":"구매가 19만 9천 원","name":"갤럭시 S25 FE","spec":"128GB | 256GB | 512GB","discountHighlight":"최대 할인","discountAmount":"50만 원","ctaText":"바로 주문하기"}]}
+    // 3) tabbed-collection: {"type":"tabbed-collection","title":"한눈에 보는 실속 콜렉션","highlightWord":"실속 콜렉션","tabs":["추천","시니어","키즈"],"products":[{"name":"Galaxy A36","ctaText":"바로 주문하기","details":[{"label":"구매가","sub":"* T 다이렉트샵 최대 혜택 기준","value":"100,000원"},{"label":"다이렉트5G 62 요금제","sub":"데이터 무제한","value":"62,000원"},{"label":"아울렛관 전용 혜택","value":"최대 -300,000원"}],"finalPriceLabel":"월 납부 금액","finalPrice":"0원"}]}
+    // 4) asymmetric-hub: {"type":"asymmetric-hub","title":"여기서 더 알뜰하게, 베네핏 허브","highlightWord":"베네핏 허브","mainCard":{"title":"휴대폰 구매하고 최대 30만 원 이용권 받아 보세요","period":"2027년 1월 1일(월)~1월 31일(일)","ctaText":"이벤트 참여하기","note":"* 자세한 이벤트 내용 및 참여 조건은 [이벤트 참여하기] 버튼을 통해 확인해 주세요."},"sideCards":[{"eyebrow":"누구나 참여 가능!","title":"T 다이렉트샵은 룰렛만 돌려도 최대 30만 원 할인","ctaText":"이벤트 참여하기"},{"eyebrow":"휴대폰 살 때 얼마나 지원받을 수 있을까?","title":"휴대폰 지원금 미리보기","ctaText":"자세히 보기"}]}
+    // 5) promo-shelf: {"type":"promo-shelf","title":"지금 주목해야 할 특별 라인업","highlightWord":"특별 라인업","rows":[{"subheading":"지금 구매 타이밍 ⏰","promo":{"title":"타임딜 시작!","subtitle":"타임딜 모델 구매 시 최대 30% 할인!","period":"2027. 1. 01.(월)~1. 15.(월)"},"items":[{"name":"갤럭시 Z 플립6","price":"599,000원","ctaText":"자세히 보기"},{"name":"아이폰 16","price":"749,000원","ctaText":"자세히 보기"},{"name":"갤럭시 S25","price":"689,000원","ctaText":"자세히 보기"},{"name":"갤럭시 A56","price":"299,000원","ctaText":"자세히 보기"}]},{"subheading":"얼마 안남았어요 🚨","promo":{"title":"재고 소진 임박!","subtitle":"해당 모델의 수량이 거의 소진되어가요!"},"items":[{"name":"갤럭시 S24 FE","price":"349,000원","ctaText":"자세히 보기"},{"name":"아이폰 15","price":"520,000원","ctaText":"자세히 보기"},{"name":"갤럭시 퀀텀5","price":"249,000원","ctaText":"자세히 보기"},{"name":"갤럭시 와이드7","price":"159,000원","ctaText":"자세히 보기"}]}]}
+    // 6) plan-curation: {"type":"plan-curation","title":"나에게 맞는 요금제 큐레이션","highlightWord":"요금제 큐레이션","tabs":["추천","0 청년","시니어","키즈"],"plan":{"badge":"다이렉트 플랜","name":"다이렉트5G 62","data":"데이터 무제한 + 추가 테더링 60GB","price":"월 62,000원","ctaText":"자세히 보기"},"perks":["T 멤버십 VIP","FLO, Wavve, T 우주패스 5,000원 할인(택2)","월 33,000원 프로모션 혜택","워치 / 태블릿 이용요금 무료 (1회선)"]}
+    // 7) faq-accordion: {"type":"faq-accordion","title":"자주 묻는 질문","faqs":[{"q":"주간 특가 모델은 언제 변경되나요?","a":"주간 특가는 매주 운영되며, 대상 모델과 판매 기간은 주간 특가 영역에서 확인할 수 있어요."},{"q":"품절된 상품은 다시 구매할 수 있나요?","a":"재고 소진 모델은 재입고 시점에 따라 재오픈될 수 있습니다."}]}
+    // 8) bento-benefits: {"type":"bento-benefits","title":"...","cards":[{"tone":"dark|light|vivid|blue","tag":"...","value":"...","subtitle":"...","description":"...","tags":[],"ctaText":"..."}]}
+    // 9) product-receipts: {"type":"product-receipts","title":"...","products":[...]}
+    // 10) coupon-tickets: {"type":"coupon-tickets","title":"...","coupons":[...]}
+    // 11) event-banner: {"type":"event-banner","eyebrow":"...","title":"...","description":"...","note":"...","ctaText":"..."}
+    // 12) steps-guide: {"type":"steps-guide","title":"...","steps":[...]}
   ]
 }
 
-[설계 규칙]
-1. 기획서 내용에 맞는 3~5개 모듈만 깔끔하게 조합하고 각 섹션 타입에 맞는 필드만 채우세요. 사은품/특별혜택이 있으면 event-banner를 적극 활용하세요.
-2. 레퍼런스 이미지가 첨부되면 그 색감·배경 명암·포인트 컬러·조명·3D/포토 질감을 theme와 imagePrompts에 최우선 반영하세요.
-3. GNB·기획전명·유의사항·Footer는 TDS 공식 컴포넌트로 자동 결합되므로 sections에 유의사항을 중복 생성하지 마세요.
-4. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
+[절대 준수 규칙 — 와이어프레임 1:1 충실도]
+1. **기획서의 모든 섹션을 순서대로 빠짐없이 1:1로 구현하세요!** 기획서에 8개 섹션이 있으면 KV(1) + sections(7) = 8개 모두 순서대로 나와야 합니다. 절대 임의로 섹션을 빼거나 합치지 마세요!
+2. **기획서에 없는 섹션은 절대 지어내지 마세요!** 특히 기획서에 D-Day 바나 띠배너가 없으면 lineBanner는 반드시 null, showCountdown은 false로 두세요. 구매 절차(steps-guide)도 기획서에 없을 때는 넣지 마세요.
+3. 각 섹션의 \`[레이아웃 구조]\` 힌트에 적힌 모듈 타입(highlight-box, showcase-split, tabbed-collection, asymmetric-hub, promo-shelf, plan-curation, faq-accordion 등)을 그대로 사용하세요.
+4. 기획서의 실제 카피·탭 이름·FAQ 문구를 정확히 유지하되, 'TBD', '00만 원', '0,000,000' 같은 와이어프레임 플레이스홀더는 기획 문맥에 어울리는 자연스러운 T 다이렉트샵 단말/금액 예시로 센스 있게 채워 넣으세요.
+5. 디자인 콘셉트 섹션이나 레퍼런스 이미지가 있으면 그 색감·분위기를 theme와 imagePrompts에 적극 반영하세요.
+6. GNB·유의사항·Footer는 시스템이 자동 결합하므로 sections에 중복 생성하지 마세요.
+7. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
 }
 
 function extractJson(raw) {
@@ -303,11 +458,12 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
       );
       if (!res.ok) continue;
       const d = await res.json();
-      const respParts = d.candidates?.[0]?.content?.parts || [];
-      const imgPart = respParts.find((p) => p.inlineData?.data || p.inline_data?.data);
-      const inline = imgPart?.inlineData || imgPart?.inline_data;
-      if (inline?.data) {
-        return `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}`;
+      const outParts = d.candidates?.[0]?.content?.parts || [];
+      for (const p of outParts) {
+        const inline = p.inlineData || p.inline_data;
+        if (inline?.data) {
+          return `data:${inline.mimeType || inline.mime_type || 'image/png'};base64,${inline.data}`;
+        }
       }
     } catch {}
   }
@@ -320,7 +476,7 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           instances: [{ prompt: strictPrompt }],
-          parameters: { sampleCount: 1, aspectRatio: '16:9' },
+          parameters: { sampleCount: 1, aspectRatio: '4:3' },
         }),
       }
     );
@@ -332,6 +488,58 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
   } catch {}
 
   return null;
+}
+
+export async function generateOpenAiImageDirect({ apiKey, prompt }) {
+  if (!apiKey || !prompt) return null;
+  const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only. Strictly NO text, NO letters, NO numbers, NO logos, NO watermarks.`;
+
+  // 1) gpt-image-1 시도
+  try {
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: 'gpt-image-1',
+        prompt: strictPrompt,
+        size: '1024x1024',
+        quality: 'medium',
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      const b64 = d.data?.[0]?.b64_json;
+      if (b64) return `data:image/png;base64,${b64}`;
+    }
+  } catch {}
+
+  // 2) dall-e-3 폴백
+  try {
+    const res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: 'dall-e-3',
+        prompt: strictPrompt,
+        size: '1024x1024',
+        response_format: 'b64_json',
+      }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      const b64 = d.data?.[0]?.b64_json;
+      if (b64) return `data:image/png;base64,${b64}`;
+    }
+  } catch {}
+
+  return null;
+}
+
+export async function generateAiImageDirect({ provider = 'gemini', apiKey, prompt, referenceImageDataUrl = null }) {
+  if (provider === 'openai') {
+    return generateOpenAiImageDirect({ apiKey, prompt });
+  }
+  return generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl });
 }
 
 export async function callAiClientDirect({
@@ -348,34 +556,35 @@ export async function callAiClientDirect({
   previewImageUrl = null,
   referenceImageDataUrl = null,
   generateAiImages = true,
+  instruction = null,
   currentBlueprint = null,
   currentImages = {},
-  currentHtml,
-  instruction,
   onProgress = null,
 }) {
   if (provider === 'local' || !apiKey) {
     return generateLocalClientPage({
       specText,
       mood,
+      customPrompt: instruction || customPrompt,
       canvasWidth,
       contentWidth,
       layoutMode,
       priority,
-      customPrompt: instruction || customPrompt,
     });
   }
 
   const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority);
   const userPrompt = instruction
-    ? currentBlueprint
-      ? `[디자이너 수정 요청]: ${instruction}\n기존 설계도 JSON을 요청에 맞춰 업데이트하세요.\n\n[기존 설계도 JSON]\n${JSON.stringify(currentBlueprint)}`
-      : `[디자이너 수정 요청]: ${instruction}\n기획서를 바탕으로 수정 요청을 반영한 설계도 JSON을 생성하세요.\n\n[기획서]\n${specText}`
-    : `[선호 무드]: ${mood}\n[디자이너 추가 디렉팅]: ${customPrompt || '없음'}\n${
-        referenceImageDataUrl ? '[레퍼런스 이미지 첨부됨]: 첨부 이미지의 색감·분위기·조명을 최우선 반영하세요.\n' : ''
-      }\n[피그마 기획서]\n${specText}`;
+    ? `[수정 요청]\n${instruction}\n\n[기존 설계도 JSON]\n${
+        currentBlueprint ? JSON.stringify(currentBlueprint) : '(없음)'
+      }\n\n[원본 기획서]\n${specText}\n\n위 수정 요청만 정교하게 반영해 최신 설계도 JSON을 반환하세요.`
+    : `${mood && mood !== 'AI 자유 제안' ? `[선호 무드]: ${mood}\n` : ''}${
+        customPrompt ? `[디자이너 추가 디렉팅]: ${customPrompt}\n` : ''
+      }${
+        referenceImageDataUrl ? '[스타일 레퍼런스 첨부됨]: 첨부 이미지의 색감·조명·3D 무드를 최우선 반영하세요.\n' : ''
+      }[피그마 기획서]\n${specText}`;
 
-  onProgress?.('1/2단계: 기획서·레퍼런스 분석 및 모듈 설계도 생성 중...');
+  onProgress?.('1/2단계: 기획서 와이어프레임 분석 & 1:1 모듈 설계 중...');
 
   const [figmaImage, referenceImage] = await Promise.all([
     instruction ? Promise.resolve(null) : toBase64Parts(previewImageUrl),
@@ -384,10 +593,10 @@ export async function callAiClientDirect({
 
   let text = '';
   if (provider === 'gemini') {
-    const m = model || 'gemini-2.5-pro';
+    const m = model && !/^gpt-|^claude-/i.test(model) ? model : 'gemini-2.5-pro';
     const parts = [{ text: userPrompt }];
     if (figmaImage) {
-      parts.push({ text: '[첨부 1: 피그마 기획서 프레임]' });
+      parts.push({ text: '[첨부 1: 피그마 기획서/디자인 콘셉트 프레임]' });
       parts.push({ inline_data: { mime_type: figmaImage.mimeType, data: figmaImage.base64 } });
     }
     if (referenceImage) {
@@ -403,8 +612,8 @@ export async function callAiClientDirect({
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.85,
-            maxOutputTokens: 12000,
+            temperature: 0.65,
+            maxOutputTokens: 16000,
             responseMimeType: 'application/json',
           },
         }),
@@ -417,6 +626,7 @@ export async function callAiClientDirect({
     const d = await res.json();
     text = d.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   } else if (provider === 'openai') {
+    const m = model && !/^gemini-|^claude-/i.test(model) ? model : 'gpt-4.1';
     const userContent = [{ type: 'text', text: userPrompt }];
     if (figmaImage) userContent.push({ type: 'image_url', image_url: { url: `data:${figmaImage.mimeType};base64,${figmaImage.base64}` } });
     if (referenceImage) userContent.push({ type: 'image_url', image_url: { url: `data:${referenceImage.mimeType};base64,${referenceImage.base64}` } });
@@ -424,14 +634,17 @@ export async function callAiClientDirect({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: model || 'gpt-4.1',
-        temperature: 0.85,
-        max_tokens: 12000,
+        model: m,
+        temperature: 0.65,
+        max_tokens: 14000,
         response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
       }),
     });
-    if (!res.ok) throw new Error(`OpenAI API 오류 (${res.status})`);
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`OpenAI API 오류 (${res.status}): ${errBody.slice(0, 180)}`);
+    }
     const d = await res.json();
     text = d.choices?.[0]?.message?.content || '';
   } else if (provider === 'anthropic') {
@@ -449,7 +662,7 @@ export async function callAiClientDirect({
       },
       body: JSON.stringify({
         model: model || 'claude-sonnet-4-20250514',
-        max_tokens: 10000,
+        max_tokens: 12000,
         system: systemPrompt,
         messages: [{ role: 'user', content }],
       }),
@@ -461,19 +674,21 @@ export async function callAiClientDirect({
 
   const blueprint = extractJson(text);
 
-  // 2단계: Gemini AI 고화질 3D KV / Feature 이미지 생성
+  // 2단계: Gemini 또는 OpenAI로 고화질 3D KV / Feature 이미지 생성
   const images = instruction ? { ...(currentImages || {}) } : {};
   let imageStatus = 'skipped';
   const wantsNewImg = !instruction || /(이미지|키비주얼|kv|배경|그림|오브젝트|3d|사진|다시\s*그려)/i.test(instruction);
-  if (generateAiImages && provider === 'gemini' && wantsNewImg && blueprint?.imagePrompts) {
-    onProgress?.('2/2단계: Gemini AI 3D 키비주얼 이미지 렌더링 중...');
-    const hasEventBanner = (blueprint.sections || []).some((s) => s.type === 'event-banner');
+  if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg && blueprint?.imagePrompts) {
+    onProgress?.(`2/2단계: ${provider === 'openai' ? 'OpenAI' : 'Gemini'} AI 3D 키비주얼 이미지 렌더링 중...`);
+    const hasFeatureModule = (blueprint.sections || []).some(
+      (s) => s.type === 'event-banner' || s.type === 'asymmetric-hub'
+    );
     const [kvImg, featImg] = await Promise.all([
       blueprint.imagePrompts.kv
-        ? generateGeminiImageDirect({ apiKey, prompt: blueprint.imagePrompts.kv, referenceImageDataUrl })
+        ? generateAiImageDirect({ provider, apiKey, prompt: blueprint.imagePrompts.kv, referenceImageDataUrl })
         : Promise.resolve(null),
-      hasEventBanner && blueprint.imagePrompts.feature
-        ? generateGeminiImageDirect({ apiKey, prompt: blueprint.imagePrompts.feature, referenceImageDataUrl })
+      hasFeatureModule && blueprint.imagePrompts.feature
+        ? generateAiImageDirect({ provider, apiKey, prompt: blueprint.imagePrompts.feature, referenceImageDataUrl })
         : Promise.resolve(null),
     ]);
     if (kvImg) images.kv = kvImg;
@@ -485,9 +700,9 @@ export async function callAiClientDirect({
 
   return {
     concept: blueprint.concept || {
-      title: 'AI 모듈 시안',
+      title: 'AI 와이어프레임 시안',
       mood: mood || 'Custom',
-      rationale: '기획서와 실무 섹션 모듈 엔진으로 생성했습니다.',
+      rationale: '피그마 기획서의 와이어프레임 섹션 구조를 1:1로 반영했습니다.',
       palette: ['#3617CE', '#FF404E', '#EFF6FF', '#111111'],
     },
     blueprint,

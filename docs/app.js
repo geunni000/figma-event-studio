@@ -4,17 +4,17 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=13';
+} from './figma-bridge.js?v=14';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
   fetchFigmaClientDirect,
   testFigmaTokenDirect,
   callAiClientDirect,
-  generateGeminiImageDirect,
-} from './client-engine.js?v=13';
-import { composeWithTdsComponents } from './tds-components.js?v=13';
-import { renderBlueprintToHtml } from './module-renderer.js?v=13';
+  generateAiImageDirect,
+} from './client-engine.js?v=14';
+import { composeWithTdsComponents } from './tds-components.js?v=14';
+import { renderBlueprintToHtml } from './module-renderer.js?v=14';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v8';
@@ -261,6 +261,7 @@ function setExportEnabled(enabled) {
       enabled &&
       Boolean(state.currentBlueprint) &&
       (state.settings.provider === 'gemini' ||
+        state.settings.provider === 'openai' ||
         (state.backendAvailable && Boolean(state.serverDefaults?.hasGeminiKey)));
     regenBtn.disabled = !canGenImg;
   }
@@ -832,7 +833,8 @@ async function regenerateKvImageOnly() {
       if (!res.ok) throw new Error(json.error || 'KV 이미지 생성에 실패했습니다.');
       dataUrl = json.dataUrl;
     } else {
-      dataUrl = await generateGeminiImageDirect({
+      dataUrl = await generateAiImageDirect({
+        provider: state.settings.provider,
         apiKey: state.settings.apiKey,
         prompt: variationPrompt,
         referenceImageDataUrl: state.referenceImageDataUrl,
@@ -1350,19 +1352,31 @@ async function init() {
   });
   $('btnSaveSettings').addEventListener('click', () => {
     let provider = $('settingProvider').value;
+    let model = $('settingModel').value.trim();
     const apiKey = $('settingApiKey').value.trim();
     if (apiKey.startsWith('AIza') && provider !== 'gemini') {
       provider = 'gemini';
       $('settingProvider').value = 'gemini';
+    } else if (apiKey.startsWith('sk-') && !apiKey.startsWith('sk-ant-') && provider !== 'openai') {
+      provider = 'openai';
+      $('settingProvider').value = 'openai';
+    } else if (apiKey.startsWith('sk-ant-') && provider !== 'anthropic') {
+      provider = 'anthropic';
+      $('settingProvider').value = 'anthropic';
     }
+    // 다른 엔진의 모델명이 잘못 남아 있으면 자동 초기화
+    if (provider === 'openai' && /^gemini-|^claude-/i.test(model)) model = '';
+    if (provider === 'gemini' && /^gpt-|^o[134]|^claude-/i.test(model)) model = '';
+    if (provider === 'anthropic' && /^gemini-|^gpt-/i.test(model)) model = '';
+    $('settingModel').value = model;
     saveSettings({
       figmaToken: $('settingFigmaToken').value.replace(/\s+/g, ''),
       provider,
-      model: $('settingModel').value.trim(),
+      model,
       apiKey,
     });
     closeSettingsModal();
-    showToast('설정이 저장되었습니다.');
+    showToast(`설정이 저장되었습니다. (${provider.toUpperCase()})`);
   });
 }
 

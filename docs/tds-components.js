@@ -43,7 +43,7 @@ export function extractNoticeGroupsFromSpec(specText = '') {
   for (const line of lines) {
     if (line.startsWith('## ')) {
       const heading = line.replace(/^##\s*/, '');
-      inNoticeSection = /(유의|확인|안내|주의|notice)/i.test(heading);
+      inNoticeSection = /(유의\s*사항|꼭\s*확인|주의\s*사항|notice)/i.test(heading);
       if (inNoticeSection) {
         currentGroup = {
           title: heading.replace(/^\[[^\]]+\]\s*/, '').trim() || '프로모션 유의 사항',
@@ -53,7 +53,7 @@ export function extractNoticeGroupsFromSpec(specText = '') {
       }
       continue;
     }
-    if (inNoticeSection || line.startsWith('[안내/캡션]')) {
+    if (inNoticeSection) {
       if (line.startsWith('### ') || line.startsWith('[소제목]')) {
         const sub = line.replace(/^(###\s*|\[소제목\]\s*)/, '').trim();
         if (sub) {
@@ -66,7 +66,7 @@ export function extractNoticeGroupsFromSpec(specText = '') {
         .replace(/^\[(제목|소제목|기획자 메모|안내\/캡션)\]\s*/, '')
         .replace(/^[-•*ㆍ]\s*/, '')
         .trim();
-      if (cleaned && !cleaned.startsWith('#')) {
+      if (cleaned && !cleaned.startsWith('#') && !/^(tbd|icon|img|\d+)$/i.test(cleaned)) {
         if (!currentGroup) {
           currentGroup = { title: '이벤트 참여 및 혜택 유의 사항', items: [] };
           groups.push(currentGroup);

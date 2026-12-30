@@ -107,6 +107,37 @@ function renderHeroSection(hero = {}, theme = {}, images = {}) {
   const kvImg = images.kv || null;
   const badges = Array.isArray(hero.badges) ? hero.badges.slice(0, 3) : [];
 
+  // 0) 라운드 배너 카드형 KV (와이어프레임 'KV 배너 형태' 1:1 대응)
+  if (style === 'banner-card') {
+    return `
+      <header class="m-hero-card-sec" data-section="hero">
+        <div class="ev-inner">
+          <div class="m-hero-banner-card">
+            <div class="m-hero-banner-copy">
+              ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
+              <h1 class="m-hero-banner-title">
+                ${hero.titleLine1 ? `<span class="m-hb-t1">${esc(hero.titleLine1)}</span>` : ''}
+                <span class="m-hb-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
+              </h1>
+              ${hero.subtitle ? `<p class="m-hero-banner-sub">${esc(hero.subtitle)}</p>` : ''}
+              ${
+                hero.period || badges.length
+                  ? `<div class="m-hero-pills m-pills-left">
+                ${hero.period ? `<span class="m-hero-pill">${esc(hero.period)}</span>` : ''}
+                ${badges.map((b) => `<span class="m-hero-pill">${esc(b)}</span>`).join('')}
+              </div>`
+                  : ''
+              }
+              ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
+            </div>
+            <div class="m-hero-banner-visual">
+              ${kvImg ? `<img class="m-hero-art-img" src="${kvImg}" alt="Key Visual" />` : fallbackKvSvg(theme.primary, theme.accent)}
+            </div>
+          </div>
+        </div>
+      </header>`;
+  }
+
   // 1) 풀블리드 몰입형 포스터 (AI KV 이미지가 배경 전체를 장악하고 선명한 스크림 위에 타이포)
   if (style === 'centered-immersive' && kvImg) {
     return `
@@ -393,7 +424,350 @@ function renderSectionModule(sec, idx, theme, images) {
       </section>`;
   }
 
-  // 5) 참여 방법 / 혜택 STEP 가이드
+  // 5) 하이라이트 요약 불릿 카드 (와이어프레임: 접기/펼치기 요약 박스)
+  if (type === 'highlight-box') {
+    const bullets = Array.isArray(sec.bullets) ? sec.bullets : Array.isArray(sec.items) ? sec.items : [];
+    return `
+      <section class="m-sec m-sec-compact m-bg-white" data-section="highlight-${idx}">
+        <div class="ev-inner">
+          <div class="m-hl-wrap">
+            <button type="button" class="m-hl-head" onclick="this.parentElement.classList.toggle('is-closed')">
+              <h2 class="m-hl-title">${esc(sec.title || '주요 하이라이트')}</h2>
+              <span class="m-hl-chev">⌃</span>
+            </button>
+            <div class="m-hl-body">
+              <ul class="m-hl-list">
+                ${bullets.map((b) => `<li><span class="m-hl-dot"></span><span>${esc(typeof b === 'string' ? b : b.text || b.title || '')}</span></li>`).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 6) 좌측 타이틀 + 우측 2열 특가 쇼케이스 (와이어프레임: 위클리 스페셜 Pick)
+  if (type === 'showcase-split') {
+    const products = Array.isArray(sec.products) ? sec.products.slice(0, 4) : [];
+    return `
+      <section class="m-sec m-bg-tint" data-section="showcase-${idx}">
+        <div class="ev-inner">
+          <div class="m-showcase-grid">
+            <div class="m-showcase-side">
+              ${sec.eyebrow ? `<p class="m-side-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+              <h2 class="m-side-title">${renderTwoTone(sec.title || '이번 주의 특가 쇼케이스', sec.highlightWord || '')}</h2>
+              ${sec.subtitle ? `<p class="m-side-sub">${esc(sec.subtitle)}</p>` : ''}
+            </div>
+            <div class="m-showcase-cards">
+              ${products
+                .slice(0, 2)
+                .map(
+                  (p, pIdx) => `
+              <article class="m-sc-card">
+                <div class="m-sc-top-price">${esc(p.topPrice || p.finalPrice || '특가 혜택')}</div>
+                <div class="m-sc-main">
+                  <div class="m-sc-visual">${fallbackProductSvg(p.name || 'phone', pIdx, theme.primary, theme.accent)}</div>
+                  <div class="m-sc-info">
+                    <h3 class="m-sc-name">${esc(p.name || '추천 단말')}</h3>
+                    ${p.spec ? `<p class="m-sc-spec">${esc(p.spec)}</p>` : ''}
+                    <div class="m-sc-dots">
+                      <span class="m-color-dot" style="background:#1F2937"></span>
+                      <span class="m-color-dot" style="background:#6366F1"></span>
+                      <span class="m-color-dot" style="background:#E5E7EB"></span>
+                    </div>
+                    ${
+                      p.discountAmount || p.discountHighlight
+                        ? `<div class="m-sc-disc-box">
+                      <span class="m-sc-disc-lbl">${esc(p.discountHighlight || '최대 할인')}</span>
+                      <strong class="m-sc-disc-val">${esc(p.discountAmount || '')}</strong>
+                    </div>`
+                        : ''
+                    }
+                  </div>
+                </div>
+                <a class="m-sc-cta" href="#showcase-${pIdx + 1}">${esc(p.ctaText || '바로 주문하기')} ›</a>
+              </article>`
+                )
+                .join('')}
+            </div>
+          </div>
+          <div class="m-carousel-nav">
+            <span class="m-nav-circle">‹</span>
+            <span class="m-nav-circle">›</span>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 7) 카테고리 탭 + 가로 분할 실속 콜렉션 카드 (와이어프레임: 한눈에 보는 실속 콜렉션)
+  if (type === 'tabbed-collection') {
+    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : ['추천', '시니어', '키즈'];
+    const products = Array.isArray(sec.products) ? sec.products.slice(0, 4) : [];
+    return `
+      <section class="m-sec m-bg-white" data-section="collection-${idx}">
+        <div class="ev-inner">
+          <div class="m-left-head">
+            ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '한눈에 보는 실속 콜렉션', sec.highlightWord || '')}</h2>
+          </div>
+          <div class="m-tab-toolbar">
+            <div class="m-tab-pills">
+              ${tabs
+                .map(
+                  (tb, ti) =>
+                    `<button type="button" class="m-tab-pill${ti === 0 ? ' is-active' : ''}" onclick="this.parentElement.querySelectorAll('.m-tab-pill').forEach(b=>b.classList.remove('is-active'));this.classList.add('is-active');">${esc(
+                      tb
+                    )}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="m-carousel-nav m-nav-inline">
+              <span class="m-nav-circle">‹</span>
+              <span class="m-nav-circle">›</span>
+            </div>
+          </div>
+          <div class="m-col-grid">
+            ${products
+              .slice(0, 2)
+              .map((p, pIdx) => {
+                const details = Array.isArray(p.details) ? p.details.slice(0, 3) : [];
+                return `
+            <article class="m-col-card">
+              <div class="m-col-left">
+                <div class="m-col-visual">${fallbackProductSvg(p.name || 'Galaxy A', pIdx, theme.primary, theme.accent)}</div>
+                <h3 class="m-col-name">${esc(p.name || 'Galaxy A')}</h3>
+                <a class="m-col-cta" href="#col-${pIdx + 1}">${esc(p.ctaText || '바로 주문하기')} ›</a>
+              </div>
+              <div class="m-col-right">
+                <div class="m-col-rows">
+                  ${details
+                    .map(
+                      (d) => `
+                  <div class="m-col-row">
+                    <div>
+                      <div class="m-col-rk">${esc(d.label || '')}</div>
+                      ${d.sub ? `<div class="m-col-rsub">${esc(d.sub)}</div>` : ''}
+                    </div>
+                    <strong class="m-col-rv">${esc(d.value || '')}</strong>
+                  </div>`
+                    )
+                    .join('')}
+                </div>
+                <div class="m-col-total">
+                  <span class="m-col-tk">${esc(p.finalPriceLabel || '월 납부 금액')}</span>
+                  <strong class="m-col-tv">${esc(p.finalPrice || '0원')}</strong>
+                </div>
+              </div>
+            </article>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 8) 비대칭 1+2 베네핏 허브 (와이어프레임: 좌측 대형 이벤트 카드 + 우측 상하 2단 미니 카드)
+  if (type === 'asymmetric-hub') {
+    const mainCard = sec.mainCard || (Array.isArray(sec.cards) ? sec.cards[0] : {}) || {};
+    const sideCards = Array.isArray(sec.sideCards)
+      ? sec.sideCards.slice(0, 2)
+      : Array.isArray(sec.cards)
+      ? sec.cards.slice(1, 3)
+      : [];
+    const featImg = images.feature || null;
+    return `
+      <section class="m-sec m-bg-soft" data-section="hub-${idx}">
+        <div class="ev-inner">
+          <div class="m-left-head">
+            ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '여기서 더 알뜰하게, 베네핏 허브', sec.highlightWord || '')}</h2>
+          </div>
+          <div class="m-hub-grid">
+            <article class="m-hub-main">
+              <div class="m-hub-main-top">
+                <h3 class="m-hub-main-title">${esc(mainCard.title || mainCard.value || '')}</h3>
+                ${mainCard.period || mainCard.subtitle ? `<p class="m-hub-main-sub">${esc(mainCard.period || mainCard.subtitle)}</p>` : ''}
+              </div>
+              <div class="m-hub-main-visual">
+                ${
+                  featImg
+                    ? `<img class="m-eb-img" src="${featImg}" alt="Benefit Visual" />`
+                    : fallbackKvSvg(theme.primary, theme.accent)
+                }
+              </div>
+              <div class="m-hub-main-foot">
+                <a class="m-hub-cta" href="#hub-main">${esc(mainCard.ctaText || '이벤트 참여하기')} ›</a>
+                ${mainCard.note ? `<p class="m-hub-note">${esc(mainCard.note)}</p>` : ''}
+              </div>
+            </article>
+            <div class="m-hub-side">
+              ${sideCards
+                .map(
+                  (sc, si) => `
+              <article class="m-hub-mini">
+                <div class="m-hub-mini-copy">
+                  ${sc.eyebrow || sc.tag ? `<span class="m-hub-mini-eyebrow">${esc(sc.eyebrow || sc.tag)}</span>` : ''}
+                  <h3 class="m-hub-mini-title">${esc(sc.title || sc.value || '')}</h3>
+                  <a class="m-hub-mini-link" href="#hub-side-${si + 1}">${esc(sc.ctaText || '자세히 보기')} ›</a>
+                </div>
+                <div class="m-hub-mini-thumb">
+                  ${fallbackProductSvg(sc.title || 'gift', si + 1, theme.primary, theme.accent)}
+                </div>
+              </article>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 9) 좌측 프로모션 카드 + 우측 4열 컴팩트 상품 쉘프 (와이어프레임: 지금 주목해야 할 특별 라인업 — 타임딜 / 재고 소진 임박)
+  if (type === 'promo-shelf') {
+    const rows =
+      Array.isArray(sec.rows) && sec.rows.length
+        ? sec.rows
+        : [{ subheading: sec.subtitle || '지금 구매 타이밍', promo: sec.promo || {}, items: sec.products || [] }];
+    return `
+      <section class="m-sec m-bg-white" data-section="shelf-${idx}">
+        <div class="ev-inner">
+          <div class="m-left-head">
+            ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '지금 주목해야 할 특별 라인업', sec.highlightWord || '')}</h2>
+          </div>
+          <div class="m-shelf-rows">
+            ${rows
+              .map((row, rIdx) => {
+                const promo = row.promo || {};
+                const items = Array.isArray(row.items) ? row.items.slice(0, 4) : [];
+                return `
+            <div class="m-shelf-block">
+              <div class="m-shelf-head">
+                <h3 class="m-shelf-sub">${esc(row.subheading || '')}</h3>
+                <div class="m-carousel-nav m-nav-inline">
+                  <span class="m-nav-circle">‹</span>
+                  <span class="m-nav-circle">›</span>
+                </div>
+              </div>
+              <div class="m-shelf-grid">
+                <div class="m-shelf-promo ${rIdx % 2 === 1 ? 'is-alt' : ''}">
+                  <div>
+                    <h4 class="m-sp-title">${esc(promo.title || '타임딜 시작!')}</h4>
+                    ${promo.subtitle ? `<p class="m-sp-sub">${esc(promo.subtitle)}</p>` : ''}
+                  </div>
+                  ${promo.period ? `<div class="m-sp-period">${esc(promo.period)}</div>` : ''}
+                </div>
+                <div class="m-shelf-items">
+                  ${items
+                    .map(
+                      (it, ii) => `
+                  <article class="m-mini-prod">
+                    <div class="m-mp-img">${fallbackProductSvg(it.name || 'phone', rIdx * 4 + ii, theme.primary, theme.accent)}</div>
+                    <div class="m-mp-name">${esc(it.name || '추천 모델')}</div>
+                    <div class="m-mp-price">${esc(it.price || '')}</div>
+                    <span class="m-mp-link">${esc(it.ctaText || '자세히 보기')} ›</span>
+                  </article>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 10) 카테고리 탭 + 요금제 큐레이션 카드 (와이어프레임: 나에게 맞는 요금제 큐레이션)
+  if (type === 'plan-curation') {
+    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : ['추천', '0 청년', '시니어', '키즈'];
+    const plan = sec.plan || {};
+    const perks = Array.isArray(sec.perks) ? sec.perks.slice(0, 4) : [];
+    const perkIcons = ['👑', '🎬', '💎', '⌚'];
+    return `
+      <section class="m-sec m-bg-tint" data-section="plan-${idx}">
+        <div class="ev-inner">
+          <div class="m-left-head">
+            ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '나에게 맞는 요금제 큐레이션', sec.highlightWord || '')}</h2>
+          </div>
+          <div class="m-tab-toolbar">
+            <div class="m-tab-pills">
+              ${tabs
+                .map(
+                  (tb, ti) =>
+                    `<button type="button" class="m-tab-pill${ti === 0 ? ' is-active' : ''}" onclick="this.parentElement.querySelectorAll('.m-tab-pill').forEach(b=>b.classList.remove('is-active'));this.classList.add('is-active');">${esc(
+                      tb
+                    )}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="m-carousel-nav m-nav-inline">
+              <span class="m-nav-circle">‹</span>
+              <span class="m-nav-circle">›</span>
+            </div>
+          </div>
+          <div class="m-plan-split">
+            <div class="m-plan-main">
+              <div>
+                <span class="m-plan-badge">${esc(plan.badge || '다이렉트 플랜')}</span>
+                <h3 class="m-plan-name">${esc(plan.name || '다이렉트5G 62')}</h3>
+                <p class="m-plan-data">${esc(plan.data || '데이터 무제한 + 추가 테더링 60GB')}</p>
+              </div>
+              <div class="m-plan-bottom">
+                <a class="m-plan-link" href="#plan-detail">${esc(plan.ctaText || '자세히 보기')} ›</a>
+                <strong class="m-plan-price">${esc(plan.price || '월 62,000원')}</strong>
+              </div>
+            </div>
+            <div class="m-plan-perks">
+              ${perks
+                .map(
+                  (pk, pi) => `
+              <div class="m-perk-row">
+                <span class="m-perk-icon">${perkIcons[pi % perkIcons.length]}</span>
+                <span class="m-perk-text">${esc(typeof pk === 'string' ? pk : pk.title || pk.text || '')}</span>
+              </div>`
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 11) 자주 묻는 질문 Q/A 아코디언 (와이어프레임: FAQ)
+  if (type === 'faq-accordion') {
+    const faqs = Array.isArray(sec.faqs) ? sec.faqs : Array.isArray(sec.items) ? sec.items : [];
+    return `
+      <section class="m-sec m-bg-white" data-section="faq-${idx}">
+        <div class="ev-inner">
+          <div class="m-left-head">
+            ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
+            <h2 class="m-left-title">${esc(sec.title || '자주 묻는 질문')}</h2>
+          </div>
+          <div class="m-faq-list">
+            ${faqs
+              .map(
+                (f, fi) => `
+            <div class="m-faq-item${fi === 0 ? ' is-open' : ''}">
+              <button type="button" class="m-faq-q" onclick="this.parentElement.classList.toggle('is-open')">
+                <span class="m-faq-badge-q">Q.</span>
+                <span class="m-faq-qtext">${esc(f.q || f.question || '')}</span>
+                <span class="m-faq-arrow">⌄</span>
+              </button>
+              <div class="m-faq-a">
+                <span class="m-faq-badge-a">A.</span>
+                <p class="m-faq-atext">${esc(f.a || f.answer || '자세한 내용은 이벤트 상세 안내에서 확인하실 수 있습니다.')}</p>
+              </div>
+            </div>`
+              )
+              .join('')}
+          </div>
+        </div>
+      </section>`;
+  }
+
+  // 12) 참여 방법 / 혜택 STEP 가이드
   const steps = Array.isArray(sec.steps) ? sec.steps : Array.isArray(sec.cards) ? sec.cards : [];
   return `
       <section class="m-sec m-bg-soft" data-section="steps-${idx}">
@@ -466,6 +840,15 @@ export function renderBlueprintToHtml(blueprint, { layoutMode = 'pc-full', image
     .ev-inner { width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 1180px; margin: 0 auto; padding: 0 60px; }
 
     /* === HERO VARIANTS === */
+    .m-hero-card-sec { width: 100%; background: ${t.bg}; padding: 36px 0 28px; }
+    .m-hero-banner-card { display: flex; align-items: center; justify-content: space-between; gap: 44px; min-height: 384px; padding: 52px 64px; border-radius: 30px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; box-shadow: 0 22px 54px rgba(15,23,42,0.12); overflow: hidden; }
+    .m-hero-banner-copy { flex: 1; text-align: left; }
+    .m-hero-banner-title { font-size: 46px; font-weight: 900; line-height: 1.2; letter-spacing: -0.03em; margin-bottom: 16px; word-break: keep-all; }
+    .m-hb-t1 { display: block; font-size: 28px; font-weight: 700; opacity: 0.92; margin-bottom: 6px; }
+    .m-hb-t2 { display: block; }
+    .m-hero-banner-sub { font-size: 19px; opacity: 0.9; line-height: 1.5; margin-bottom: 24px; word-break: keep-all; }
+    .m-hero-banner-visual { width: 380px; height: 290px; flex-shrink: 0; border-radius: 24px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
+
     .m-hero { width: 100%; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; position: relative; overflow: hidden; }
     .m-hero-split { padding: 88px 0 84px; }
     .m-hero-split-grid { display: flex; align-items: center; justify-content: space-between; gap: 44px; }
@@ -599,6 +982,132 @@ export function renderBlueprintToHtml(blueprint, { layoutMode = 'pc-full', image
     .m-event-bn-visual { width: 380px; height: 280px; flex-shrink: 0; border-radius: 22px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.55); }
     .m-eb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
+    /* === WIREFRAME REAL-WORLD MODULES (7종) === */
+    .m-sec-compact { padding: 32px 0 48px; }
+    .m-left-head { margin-bottom: 28px; text-align: left; }
+    .m-left-eyebrow { font-size: 14px; font-weight: 700; color: ${t.primary}; margin-bottom: 6px; }
+    .m-left-title { font-size: 34px; font-weight: 900; letter-spacing: -0.03em; color: ${t.text}; word-break: keep-all; }
+
+    /* Highlight Box */
+    .m-hl-wrap { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 24px; overflow: hidden; box-shadow: 0 10px 28px rgba(15,23,42,0.04); }
+    .m-hl-head { width: 100%; background: transparent; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 26px 34px; font-family: inherit; text-align: left; border-bottom: 1px solid ${t.border}; }
+    .m-hl-title { font-size: 24px; font-weight: 800; color: ${t.text}; letter-spacing: -0.03em; }
+    .m-hl-chev { font-size: 22px; color: ${t.muted}; transition: transform 0.18s; }
+    .m-hl-wrap.is-closed .m-hl-chev { transform: rotate(180deg); }
+    .m-hl-wrap.is-closed .m-hl-body { display: none; }
+    .m-hl-body { padding: 26px 34px 30px; background: ${isDarkBg ? '#141724' : '#FAFBFD'}; }
+    .m-hl-list { list-style: none; display: flex; flex-direction: column; gap: 16px; }
+    .m-hl-list li { display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 500; color: ${t.text}; line-height: 1.45; }
+    .m-hl-dot { width: 7px; height: 7px; border-radius: 50%; background: ${t.primary}; flex-shrink: 0; }
+
+    /* Carousel Nav & Tabs */
+    .m-carousel-nav { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+    .m-nav-inline { margin-top: 0; }
+    .m-nav-circle { width: 40px; height: 40px; border-radius: 50%; border: 1px solid ${t.border}; background: ${t.cardSurface}; color: ${t.text}; font-size: 20px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(15,23,42,0.05); }
+    .m-tab-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+    .m-tab-pills { display: flex; flex-wrap: wrap; gap: 10px; }
+    .m-tab-pill { min-width: 112px; height: 44px; padding: 0 22px; border-radius: 999px; border: 1px solid ${t.border}; background: ${t.cardSurface}; color: ${t.muted}; font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .m-tab-pill.is-active { background: ${t.primary}; border-color: ${t.primary}; color: #FFFFFF; box-shadow: 0 8px 18px rgba(54,23,206,0.2); }
+
+    /* Showcase Split (Left Title + Right 2 Product Cards) */
+    .m-showcase-grid { display: flex; align-items: center; gap: 36px; }
+    .m-showcase-side { width: 250px; flex-shrink: 0; }
+    .m-side-eyebrow { font-size: 14px; font-weight: 700; color: ${t.primary}; margin-bottom: 10px; }
+    .m-side-title { font-size: 36px; font-weight: 900; line-height: 1.24; letter-spacing: -0.03em; color: ${t.text}; margin-bottom: 14px; word-break: keep-all; }
+    .m-side-sub { font-size: 18px; font-weight: 600; color: ${t.muted}; word-break: keep-all; }
+    .m-showcase-cards { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .m-sc-card { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 26px; padding: 26px 24px; box-shadow: 0 16px 38px rgba(15,23,42,0.06); display: flex; flex-direction: column; gap: 18px; }
+    .m-sc-top-price { text-align: center; font-size: 20px; font-weight: 900; color: ${t.text}; letter-spacing: -0.02em; }
+    .m-sc-main { display: flex; align-items: center; gap: 16px; flex: 1; }
+    .m-sc-visual { width: 132px; height: 184px; flex-shrink: 0; border-radius: 18px; background: ${isDarkBg ? '#181C2B' : '#F4F6FB'}; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .m-sc-info { flex: 1; min-width: 0; }
+    .m-sc-name { font-size: 19px; font-weight: 800; color: ${t.text}; margin-bottom: 6px; word-break: keep-all; }
+    .m-sc-spec { font-size: 12px; color: ${t.muted}; margin-bottom: 10px; }
+    .m-sc-dots { display: flex; gap: 6px; margin-bottom: 16px; }
+    .m-color-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12); display: inline-block; }
+    .m-sc-disc-box { padding-top: 10px; border-top: 1px solid ${t.border}; }
+    .m-sc-disc-lbl { display: block; font-size: 12px; color: ${t.muted}; margin-bottom: 3px; }
+    .m-sc-disc-val { font-size: 17px; font-weight: 900; color: ${t.accent}; }
+    .m-sc-cta { display: block; width: 100%; text-align: center; background: ${isDarkBg ? t.primary : '#161A26'}; color: #FFFFFF; font-size: 15px; font-weight: 800; padding: 14px 16px; border-radius: 14px; text-decoration: none; }
+
+    /* Tabbed Collection (Horizontal Split Product Cards) */
+    .m-col-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+    .m-col-card { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 26px; padding: 28px 24px; display: flex; gap: 22px; box-shadow: 0 16px 38px rgba(15,23,42,0.05); }
+    .m-col-left { width: 174px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; gap: 12px; }
+    .m-col-visual { width: 136px; height: 164px; border-radius: 18px; background: ${isDarkBg ? '#181C2B' : '#F4F6FB'}; display: flex; align-items: center; justify-content: center; }
+    .m-col-name { font-size: 20px; font-weight: 900; color: ${t.text}; }
+    .m-col-cta { display: block; width: 100%; background: ${isDarkBg ? t.primary : '#161A26'}; color: #FFFFFF; font-size: 14px; font-weight: 800; padding: 12px 14px; border-radius: 12px; text-decoration: none; }
+    .m-col-right { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-width: 0; }
+    .m-col-rows { display: flex; flex-direction: column; gap: 10px; }
+    .m-col-row { background: ${isDarkBg ? '#161A2B' : '#F6F8FC'}; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .m-col-rk { font-size: 13px; font-weight: 700; color: ${t.text}; }
+    .m-col-rsub { font-size: 11px; color: ${t.muted}; margin-top: 2px; }
+    .m-col-rv { font-size: 15px; font-weight: 900; color: ${t.primary}; white-space: nowrap; }
+    .m-col-total { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 6px 0; border-top: 1px solid ${t.border}; }
+    .m-col-tk { font-size: 15px; font-weight: 800; color: ${t.text}; }
+    .m-col-tv { font-size: 24px; font-weight: 900; color: ${t.accent}; }
+
+    /* Asymmetric 1+2 Benefit Hub */
+    .m-hub-grid { display: grid; grid-template-columns: 1.28fr 1fr; gap: 22px; }
+    .m-hub-main { background: linear-gradient(155deg, ${t.darkSurface} 0%, #232A4A 100%); color: #FFFFFF; border-radius: 28px; padding: 36px 34px 30px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; box-shadow: 0 22px 48px rgba(15,23,42,0.14); }
+    .m-hub-main-title { font-size: 30px; font-weight: 900; line-height: 1.28; letter-spacing: -0.03em; margin-bottom: 8px; word-break: keep-all; }
+    .m-hub-main-sub { font-size: 15px; opacity: 0.82; }
+    .m-hub-main-visual { width: 100%; height: 230px; border-radius: 20px; overflow: hidden; background: rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center; }
+    .m-hub-main-foot { text-align: center; }
+    .m-hub-cta { display: inline-flex; align-items: center; justify-content: center; min-width: 240px; background: #FFFFFF; color: #111111; font-size: 16px; font-weight: 800; padding: 14px 30px; border-radius: 999px; text-decoration: none; margin-bottom: 14px; }
+    .m-hub-note { font-size: 12px; opacity: 0.72; word-break: keep-all; }
+    .m-hub-side { display: flex; flex-direction: column; gap: 22px; }
+    .m-hub-mini { flex: 1; background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 26px; padding: 28px 26px; display: flex; align-items: center; justify-content: space-between; gap: 18px; box-shadow: 0 14px 32px rgba(15,23,42,0.05); }
+    .m-hub-mini-copy { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .m-hub-mini-eyebrow { font-size: 13px; font-weight: 700; color: ${t.primary}; }
+    .m-hub-mini-title { font-size: 22px; font-weight: 900; line-height: 1.3; color: ${t.text}; word-break: keep-all; }
+    .m-hub-mini-link { font-size: 14px; font-weight: 800; color: ${t.text}; text-decoration: none; margin-top: 6px; }
+    .m-hub-mini-thumb { width: 126px; height: 126px; flex-shrink: 0; border-radius: 18px; background: ${isDarkBg ? '#181C2B' : '#F3F6FF'}; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+
+    /* Promo Card + 4-Product Shelf */
+    .m-shelf-rows { display: flex; flex-direction: column; gap: 44px; }
+    .m-shelf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .m-shelf-sub { font-size: 24px; font-weight: 800; color: ${t.text}; }
+    .m-shelf-grid { display: flex; gap: 20px; align-items: stretch; }
+    .m-shelf-promo { width: 258px; flex-shrink: 0; border-radius: 26px; padding: 34px 26px; background: linear-gradient(155deg, ${t.darkSurface} 0%, ${t.primary} 100%); color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between; min-height: 310px; }
+    .m-shelf-promo.is-alt { background: linear-gradient(155deg, #1E1B2E 0%, ${t.accent} 100%); }
+    .m-sp-title { font-size: 26px; font-weight: 900; line-height: 1.25; margin-bottom: 12px; word-break: keep-all; }
+    .m-sp-sub { font-size: 15px; opacity: 0.9; line-height: 1.48; word-break: keep-all; }
+    .m-sp-period { font-size: 13px; font-weight: 700; opacity: 0.85; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.2); }
+    .m-shelf-items { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .m-mini-prod { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 22px; padding: 20px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; justify-content: space-between; gap: 10px; }
+    .m-mp-img { width: 100%; height: 148px; border-radius: 16px; background: ${isDarkBg ? '#181C2B' : '#F6F8FC'}; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .m-mp-name { font-size: 15px; font-weight: 800; color: ${t.text}; word-break: keep-all; }
+    .m-mp-price { font-size: 16px; font-weight: 900; color: ${t.primary}; }
+    .m-mp-link { font-size: 13px; font-weight: 600; color: ${t.muted}; }
+
+    /* Plan Curation Split */
+    .m-plan-split { display: grid; grid-template-columns: 1.35fr 1fr; gap: 22px; }
+    .m-plan-main { background: linear-gradient(145deg, ${t.darkSurface} 0%, ${t.primary} 100%); color: #FFFFFF; border-radius: 28px; padding: 36px 38px; min-height: 310px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 20px 44px rgba(54,23,206,0.18); }
+    .m-plan-badge { display: inline-block; background: rgba(255,255,255,0.2); color: #FFFFFF; font-size: 13px; font-weight: 800; padding: 6px 14px; border-radius: 999px; margin-bottom: 18px; }
+    .m-plan-name { font-size: 34px; font-weight: 900; letter-spacing: -0.03em; margin-bottom: 10px; }
+    .m-plan-data { font-size: 18px; opacity: 0.9; }
+    .m-plan-bottom { display: flex; align-items: baseline; justify-content: space-between; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.2); }
+    .m-plan-link { font-size: 16px; font-weight: 700; color: #FFFFFF; text-decoration: none; opacity: 0.92; }
+    .m-plan-price { font-size: 32px; font-weight: 900; letter-spacing: -0.02em; }
+    .m-plan-perks { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 28px; padding: 30px 32px; display: flex; flex-direction: column; justify-content: center; gap: 18px; box-shadow: 0 14px 34px rgba(15,23,42,0.05); }
+    .m-perk-row { display: flex; align-items: center; gap: 16px; }
+    .m-perk-icon { width: 42px; height: 42px; border-radius: 12px; background: ${isDarkBg ? '#1C2236' : '#EFF4FF'}; display: inline-flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .m-perk-text { font-size: 16px; font-weight: 700; color: ${t.text}; line-height: 1.4; word-break: keep-all; }
+
+    /* FAQ Accordion */
+    .m-faq-list { border-top: 2px solid ${t.text}; }
+    .m-faq-item { border-bottom: 1px solid ${t.border}; }
+    .m-faq-q { width: 100%; background: transparent; border: 0; cursor: pointer; display: flex; align-items: center; gap: 16px; padding: 26px 20px; font-family: inherit; text-align: left; }
+    .m-faq-badge-q { font-size: 24px; font-weight: 900; color: ${t.primary}; flex-shrink: 0; }
+    .m-faq-qtext { flex: 1; font-size: 19px; font-weight: 700; color: ${t.text}; word-break: keep-all; }
+    .m-faq-arrow { font-size: 22px; color: ${t.muted}; transition: transform 0.18s; }
+    .m-faq-item.is-open .m-faq-arrow { transform: rotate(180deg); }
+    .m-faq-a { display: none; padding: 24px 24px 28px 20px; background: ${isDarkBg ? '#151824' : '#F8F9FC'}; gap: 16px; align-items: flex-start; }
+    .m-faq-item.is-open .m-faq-a { display: flex; }
+    .m-faq-badge-a { font-size: 24px; font-weight: 900; color: ${t.accent}; flex-shrink: 0; }
+    .m-faq-atext { font-size: 16px; color: ${t.muted}; line-height: 1.6; word-break: keep-all; }
+
     /* === STEPS === */
     .m-step-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
     .m-step-card { background: ${t.cardSurface}; border: 1px solid ${t.border}; border-radius: 24px; padding: 30px 26px; box-shadow: 0 12px 30px rgba(15,23,42,0.05); }
@@ -646,6 +1155,19 @@ export function renderBlueprintToHtml(blueprint, { layoutMode = 'pc-full', image
       .m-event-bn-visual { width: 100%; height: 280px; }
       .m-step-title { font-size: 23px; }
       .m-step-desc { font-size: 19px; }
+      .m-hero-banner-card { flex-direction: column; padding: 40px 32px; gap: 28px; text-align: center; }
+      .m-hero-banner-copy { text-align: center; }
+      .m-hero-banner-title { font-size: 40px; }
+      .m-hero-banner-visual { width: 100%; height: 280px; }
+      .m-left-title { font-size: 34px; }
+      .m-showcase-grid, .m-shelf-grid { flex-direction: column; }
+      .m-showcase-side, .m-shelf-promo { width: 100%; min-height: auto; }
+      .m-showcase-cards, .m-col-grid, .m-hub-grid, .m-plan-split { grid-template-columns: 1fr; }
+      .m-shelf-items { grid-template-columns: repeat(2, 1fr); }
+      .m-col-card { flex-direction: column; }
+      .m-col-left { width: 100%; }
+      .m-faq-qtext { font-size: 21px; }
+      .m-faq-atext { font-size: 18px; }
     }
   </style>
 </head>
