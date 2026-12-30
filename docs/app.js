@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=24';
+} from './figma-bridge.js?v=25';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -12,10 +12,11 @@ import {
   testFigmaTokenDirect,
   callAiClientDirect,
   generateAiImageDirect,
+  buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=24';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=24';
-import { renderBlueprintToHtml } from './module-renderer.js?v=24';
+} from './client-engine.js?v=25';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=25';
+import { renderBlueprintToHtml } from './module-renderer.js?v=25';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -36,7 +37,9 @@ const state = {
   includeFooter: true,
   includeSticky: true,
   stickyStyle: 'split',
-  kvPlacement: 'right', // 'right' | 'left' | 'bottom' | 'background'
+  kvPlacement: 'bg-seamless', // 'bg-seamless' | 'bg-blend' | 'card-box'
+  kvTextAlign: 'left', // 'left' | 'right' | 'top' | 'center'
+  kvTextTone: 'auto', // 'auto' | 'dark' | 'light'
   kvImgPos: 'center', // 'top' | 'center' | 'bottom'
   kvImgFit: 'cover', // 'cover' | 'contain'
   customNoticeGroups: null,
@@ -105,6 +108,8 @@ function getCurrentProjectSnapshot() {
     includeSticky: state.includeSticky,
     stickyStyle: state.stickyStyle,
     kvPlacement: state.kvPlacement,
+    kvTextAlign: state.kvTextAlign,
+    kvTextTone: state.kvTextTone,
     kvImgPos: state.kvImgPos,
     kvImgFit: state.kvImgFit,
     customNoticeGroups: state.customNoticeGroups,
@@ -146,7 +151,22 @@ function applyProjectSnapshot(snap, silent = false) {
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.includeSticky = snap.includeSticky !== undefined ? snap.includeSticky : true;
   state.stickyStyle = snap.stickyStyle || 'split';
-  state.kvPlacement = ['right', 'left', 'bottom', 'background'].includes(snap.kvPlacement) ? snap.kvPlacement : 'right';
+  const rawKvPlace = snap.kvPlacement;
+  state.kvPlacement = ['bg-seamless', 'bg-blend', 'card-box'].includes(rawKvPlace)
+    ? rawKvPlace
+    : rawKvPlace === 'background'
+    ? 'bg-seamless'
+    : ['right', 'left', 'bottom'].includes(rawKvPlace)
+    ? 'card-box'
+    : 'bg-seamless';
+  state.kvTextAlign = ['left', 'right', 'top', 'center'].includes(snap.kvTextAlign)
+    ? snap.kvTextAlign
+    : rawKvPlace === 'left'
+    ? 'right'
+    : rawKvPlace === 'bottom'
+    ? 'top'
+    : 'left';
+  state.kvTextTone = ['auto', 'dark', 'light'].includes(snap.kvTextTone) ? snap.kvTextTone : 'auto';
   state.kvImgPos = ['top', 'center', 'bottom'].includes(snap.kvImgPos) ? snap.kvImgPos : 'center';
   state.kvImgFit = snap.kvImgFit === 'contain' ? 'contain' : 'cover';
   state.customNoticeGroups = Array.isArray(snap.customNoticeGroups) ? snap.customNoticeGroups : null;
@@ -972,14 +992,12 @@ function replaceImageInSelectedSection(file) {
       }
       applyKvPlacementNow(false);
       const modeLabel =
-        state.kvPlacement === 'background'
-          ? '전체 배경'
-          : state.kvPlacement === 'left'
-          ? '좌측 영역'
-          : state.kvPlacement === 'bottom'
-          ? '하단 영역'
-          : '우측 영역';
-      showToast(`🖼️ KV 이미지를 [${modeLabel}]에 적용했습니다! 배치/위치 버튼으로 즉시 조정할 수 있습니다.`);
+        state.kvPlacement === 'bg-seamless'
+          ? '전체 배경 (삼성형)'
+          : state.kvPlacement === 'bg-blend'
+          ? '배경 자연합성'
+          : '개별 오브제';
+      showToast(`🖼️ KV 이미지를 [${modeLabel}]에 적용했습니다! 텍스트 위치·톤도 바로 조정할 수 있습니다.`);
       return;
     }
     const ifr = getActiveIframe();
@@ -1010,6 +1028,8 @@ function renderCurrentBlueprintHtml() {
     layoutMode: state.layoutMode,
     images: state.currentImages,
     kvPlacement: state.kvPlacement,
+    kvTextAlign: state.kvTextAlign,
+    kvTextTone: state.kvTextTone,
     kvImgPos: state.kvImgPos,
     kvImgFit: state.kvImgFit,
   });
@@ -1019,6 +1039,12 @@ function syncKvPlacementUi() {
   document
     .querySelectorAll('#kvPlacementSegment .seg-btn, #kvPlacementDesignSegment .seg-btn')
     .forEach((b) => b.classList.toggle('active', b.dataset.kvplace === state.kvPlacement));
+  document
+    .querySelectorAll('#kvTextAlignSegment .seg-btn, #kvTextAlignDesignSegment .seg-btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.kvalign === state.kvTextAlign));
+  document
+    .querySelectorAll('#kvTextToneSegment .seg-btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.kvtone === state.kvTextTone));
   document
     .querySelectorAll('#kvImgPosSegment .seg-btn')
     .forEach((b) => b.classList.toggle('active', b.dataset.kvpos === state.kvImgPos));
@@ -1036,92 +1062,128 @@ function applyKvPlacementToRawHtml(rawHtml) {
     if (!hero) return rawHtml;
 
     doc.getElementById('studio-kv-placement-style')?.remove();
-    hero.querySelectorAll('.studio-kv-bg-img, .studio-kv-bg-scrim').forEach((n) => n.remove());
+    hero.querySelectorAll('.studio-kv-bg-img, .studio-kv-bg-scrim, .studio-kv-blend-wrap').forEach((n) => n.remove());
 
-    const placement = state.kvPlacement || 'right';
+    const placement = state.kvPlacement || 'bg-seamless';
+    const align = state.kvTextAlign || 'left';
+    const tone = state.kvTextTone || 'auto';
     const pos = state.kvImgPos || 'center';
     const fit = state.kvImgFit || 'cover';
     const kvImg = state.currentImages?.kv || null;
 
     hero.setAttribute('data-kv-placement', placement);
+    hero.setAttribute('data-kv-align', align);
 
     const visualBox = hero.querySelector(
       '.ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame'
     );
     const bgHost = hero.querySelector('.m-hero-banner-card') || hero;
+    const existingSrc = kvImg || visualBox?.querySelector('img')?.getAttribute('src') || null;
 
-    if (placement === 'background') {
-      const existingSrc = kvImg || visualBox?.querySelector('img')?.getAttribute('src') || null;
-      if (existingSrc) {
-        const bgImgEl = doc.createElement('img');
-        bgImgEl.className = 'studio-kv-bg-img';
-        bgImgEl.src = existingSrc;
-        bgImgEl.alt = 'Key Visual';
-        bgImgEl.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${fit};object-position:${pos};z-index:0;`;
-        bgHost.prepend(bgImgEl);
-      }
+    if (placement === 'bg-seamless' && existingSrc) {
+      const bgImgEl = doc.createElement('img');
+      bgImgEl.className = 'studio-kv-bg-img';
+      bgImgEl.src = existingSrc;
+      bgImgEl.alt = 'Key Visual';
+      bgImgEl.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${fit};object-position:${pos};z-index:0;display:block;`;
+      bgHost.prepend(bgImgEl);
+
       const scrim = doc.createElement('div');
       scrim.className = 'studio-kv-bg-scrim';
-      scrim.style.cssText =
-        'position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,28,0.46) 0%,rgba(10,12,28,0.68) 100%);z-index:1;';
-      const firstAfterImg = bgHost.querySelector('.studio-kv-bg-img')?.nextSibling || bgHost.firstChild;
-      bgHost.insertBefore(scrim, firstAfterImg);
+      const isDarkText = tone === 'dark';
+      const gradDir =
+        align === 'right' ? '270deg' : align === 'top' ? '180deg' : align === 'center' ? 'circle' : '90deg';
+      const scrimBg =
+        gradDir === 'circle'
+          ? isDarkText
+            ? 'radial-gradient(ellipse at center, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.14) 54%, rgba(255,255,255,0) 80%)'
+            : 'radial-gradient(ellipse at center, rgba(10,12,28,0.52) 0%, rgba(10,12,28,0.22) 56%, rgba(10,12,28,0.08) 100%)'
+          : isDarkText
+          ? `linear-gradient(${gradDir}, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.12) 44%, rgba(255,255,255,0) 68%)`
+          : `linear-gradient(${gradDir}, rgba(10,12,28,0.52) 0%, rgba(10,12,28,0.16) 46%, rgba(10,12,28,0) 72%)`;
+      scrim.style.cssText = `position:absolute;inset:0;background:${scrimBg};z-index:1;pointer-events:none;`;
+      bgHost.insertBefore(scrim, bgImgEl.nextSibling);
+    } else if (placement === 'bg-blend' && existingSrc) {
+      const wrap = doc.createElement('div');
+      wrap.className = 'studio-kv-blend-wrap';
+      const maskStyle =
+        align === 'right'
+          ? 'top:0;left:0;bottom:0;width:62%;-webkit-mask-image:linear-gradient(to left,transparent 0%,rgba(0,0,0,0.45) 16%,#000 34%,#000 100%);mask-image:linear-gradient(to left,transparent 0%,rgba(0,0,0,0.45) 16%,#000 34%,#000 100%);'
+          : align === 'top'
+          ? 'left:0;right:0;bottom:0;height:64%;-webkit-mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,0.5) 18%,#000 38%,#000 100%);mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,0.5) 18%,#000 38%,#000 100%);'
+          : align === 'center'
+          ? 'inset:0;opacity:0.86;'
+          : 'top:0;right:0;bottom:0;width:62%;-webkit-mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,0.45) 16%,#000 34%,#000 100%);mask-image:linear-gradient(to right,transparent 0%,rgba(0,0,0,0.45) 16%,#000 34%,#000 100%);';
+      wrap.style.cssText = `position:absolute;z-index:0;overflow:hidden;pointer-events:none;${maskStyle}`;
+      wrap.innerHTML = `<img src="${existingSrc}" alt="Key Visual" style="width:100%;height:100%;object-fit:${fit};object-position:${pos};display:block;" />`;
+      bgHost.prepend(wrap);
     } else if (kvImg && visualBox) {
-      visualBox.innerHTML = `<img src="${kvImg}" alt="Key Visual" style="width:100%;height:100%;object-fit:${fit};object-position:${pos};display:block;border-radius:20px;" />`;
+      visualBox.innerHTML = `<img src="${kvImg}" alt="Key Visual" style="width:100%;height:100%;object-fit:${fit};object-position:${pos};display:block;border-radius:${fit === 'contain' ? '0' : '20px'};" />`;
     } else if (visualBox?.querySelector('img')) {
       const img = visualBox.querySelector('img');
       img.style.objectFit = fit;
       img.style.objectPosition = pos;
     }
 
-    let css = '';
-    if (placement === 'left') {
-      css = `
-        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: row-reverse !important; }
-        .ev-hero-visual img, .m-hero-art-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
-        ${kvImg ? '.ev-hero-visual { width: 420px !important; height: 340px !important; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 56px rgba(0,0,0,0.28); }' : ''}
-        @media (max-width: 768px) {
-          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; }
-          ${kvImg ? '.ev-hero-visual { width: 100% !important; height: 300px !important; }' : ''}
-        }
-      `;
-    } else if (placement === 'bottom') {
-      css = `
-        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; text-align: center !important; gap: 36px !important; }
-        .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { text-align: center !important; max-width: 820px; margin: 0 auto; }
-        .ev-hero-meta, .m-pills-left { justify-content: center !important; }
-        .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual { width: 100% !important; max-width: 960px !important; height: 380px !important; border-radius: 28px; overflow: hidden; }
-        .ev-hero-visual img, .m-hero-art-img, .m-hero-poster-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
-        @media (max-width: 768px) {
-          .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual { height: 280px !important; }
-        }
-      `;
-    } else if (placement === 'background') {
-      css = `
-        .ev-hero, .m-hero { position: relative !important; min-height: 540px !important; display: flex !important; align-items: center !important; color: #FFFFFF !important; }
-        .m-hero-banner-card { position: relative !important; min-height: 440px !important; justify-content: center !important; text-align: center !important; color: #FFFFFF !important; }
+    const toneCss =
+      tone === 'dark'
+        ? `
+        .ev-hero, .m-hero, .m-hero-banner-card { color: #111111 !important; }
+        .ev-hero-sub, .m-hero-sub, .m-hero-banner-sub { color: #2F3440 !important; }
+        .ev-hero-pill, .m-hero-pill { color: #111111 !important; background: rgba(255,255,255,0.72) !important; border-color: rgba(17,17,17,0.14) !important; }
+        .ev-cta-btn, .m-cta-primary { background: #111111 !important; color: #FFFFFF !important; }
+      `
+        : tone === 'light'
+        ? `
+        .ev-hero, .m-hero, .m-hero-banner-card { color: #FFFFFF !important; }
+        .ev-hero-sub, .m-hero-sub, .m-hero-banner-sub { color: #FFFFFF !important; }
+        .ev-hero-pill, .m-hero-pill { color: #FFFFFF !important; background: rgba(255,255,255,0.16) !important; border-color: rgba(255,255,255,0.32) !important; }
+        .ev-cta-btn, .m-cta-primary { background: #FFFFFF !important; color: #111111 !important; }
+      `
+        : '';
+
+    let layoutCss = '';
+    if (placement === 'bg-seamless' || placement === 'bg-blend') {
+      const hideVisual = Boolean(existingSrc);
+      const justifyVal = align === 'right' ? 'flex-end' : align === 'left' ? 'flex-start' : 'center';
+      const alignItemsVal = align === 'top' ? 'flex-start' : 'center';
+      const textAlignVal = align === 'top' || align === 'center' ? 'center' : 'left';
+      const maxCopyW = align === 'top' || align === 'center' ? '780px' : '540px';
+      layoutCss = `
+        .ev-hero, .m-hero { position: relative !important; min-height: ${align === 'top' ? '600px' : '540px'} !important; display: flex !important; align-items: ${alignItemsVal} !important; padding: ${align === 'top' ? '68px 0 84px' : '72px 0'} !important; }
+        .m-hero-banner-card { position: relative !important; min-height: ${align === 'top' ? '490px' : '420px'} !important; justify-content: ${justifyVal} !important; align-items: ${alignItemsVal} !important; }
         .ev-hero > .ev-inner, .m-hero > .ev-inner { position: relative !important; z-index: 2 !important; }
-        .ev-hero-grid, .m-hero-split-grid { justify-content: center !important; text-align: center !important; }
-        .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { position: relative !important; z-index: 2 !important; text-align: center !important; max-width: 820px; margin: 0 auto; color: #FFFFFF !important; }
-        .ev-hero-meta, .m-pills-left, .m-hero-pills { justify-content: center !important; }
-        .ev-hero-pill, .m-hero-pill { color: #FFFFFF !important; background: rgba(255,255,255,0.18) !important; border-color: rgba(255,255,255,0.34) !important; }
-        .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame { display: none !important; }
+        .ev-hero-grid, .m-hero-split-grid { justify-content: ${justifyVal} !important; align-items: ${alignItemsVal} !important; ${!hideVisual && align === 'right' ? 'flex-direction: row-reverse !important;' : ''} ${!hideVisual && (align === 'top' || align === 'center') ? 'flex-direction: column !important;' : ''} }
+        .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { position: relative !important; z-index: 2 !important; flex: 0 1 auto !important; max-width: ${maxCopyW} !important; text-align: ${textAlignVal} !important; }
+        .ev-hero-meta, .m-pills-left, .m-hero-pills { justify-content: ${textAlignVal === 'center' ? 'center' : 'flex-start'} !important; }
+        ${hideVisual ? '.ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame { display: none !important; }' : ''}
       `;
     } else {
-      css = `
-        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: row !important; }
-        .ev-hero-visual img, .m-hero-art-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
-        ${kvImg ? '.ev-hero-visual { width: 420px !important; height: 340px !important; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 56px rgba(0,0,0,0.28); }' : ''}
-        @media (max-width: 768px) {
-          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; }
-          ${kvImg ? '.ev-hero-visual { width: 100% !important; height: 300px !important; }' : ''}
-        }
-      `;
+      const isCentered = align === 'top' || align === 'center';
+      const cleanBox = fit === 'contain' ? 'background: transparent !important; border: none !important; box-shadow: none !important;' : '';
+      if (isCentered) {
+        layoutCss = `
+          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; text-align: center !important; gap: 36px !important; }
+          .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { text-align: center !important; max-width: 820px; margin: 0 auto; }
+          .ev-hero-meta, .m-pills-left { justify-content: center !important; }
+          .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual { width: 100% !important; max-width: 920px !important; height: 360px !important; border-radius: 26px; overflow: hidden; ${cleanBox} }
+        `;
+      } else {
+        layoutCss = `
+          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: ${align === 'right' ? 'row-reverse' : 'row'} !important; }
+          ${kvImg ? `.ev-hero-visual { width: 420px !important; height: 340px !important; border-radius: 26px; overflow: hidden; ${cleanBox} }` : ''}
+          .m-hero-art-box, .m-hero-banner-visual { ${cleanBox} }
+          @media (max-width: 768px) {
+            .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; }
+            ${kvImg ? '.ev-hero-visual { width: 100% !important; height: 300px !important; }' : ''}
+          }
+        `;
+      }
     }
 
     const styleEl = doc.createElement('style');
     styleEl.id = 'studio-kv-placement-style';
-    styleEl.textContent = css;
+    styleEl.textContent = `${layoutCss}\n${toneCss}`;
     doc.head.appendChild(styleEl);
 
     return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
@@ -1143,15 +1205,14 @@ function applyKvPlacementNow(showMsg = true) {
     return;
   }
   if (showMsg) {
-    const labelMap = {
-      right: '우측 영역',
-      left: '좌측 영역',
-      bottom: '하단 영역',
-      background: '전체 배경',
+    const placeMap = {
+      'bg-seamless': '전체 배경',
+      'bg-blend': '배경 자연합성',
+      'card-box': '개별 오브제',
     };
-    const posMap = { top: '상단', center: '중앙', bottom: '하단' };
+    const alignMap = { left: '텍스트 좌측', right: '텍스트 우측', top: '텍스트 상단', center: '텍스트 중앙' };
     showToast(
-      `🖼️ KV 배치 [${labelMap[state.kvPlacement] || state.kvPlacement} · ${posMap[state.kvImgPos] || '중앙'}] PC·MO 즉시 반영 완료!`
+      `🖼️ KV [${placeMap[state.kvPlacement] || state.kvPlacement} · ${alignMap[state.kvTextAlign] || '좌측'}] PC·MO 즉시 반영!`
     );
   }
 }
@@ -1167,13 +1228,11 @@ function uploadKvImageFile(file) {
     state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
     applyKvPlacementNow(false);
     const modeLabel =
-      state.kvPlacement === 'background'
+      state.kvPlacement === 'bg-seamless'
         ? '전체 배경'
-        : state.kvPlacement === 'left'
-        ? '좌측 영역'
-        : state.kvPlacement === 'bottom'
-        ? '하단 영역'
-        : '우측 영역';
+        : state.kvPlacement === 'bg-blend'
+        ? '배경 자연합성'
+        : '개별 오브제';
     showToast(`🖼️ KV 이미지를 [${modeLabel}]에 바로 적용했습니다!`);
   };
   reader.readAsDataURL(file);
@@ -1631,6 +1690,8 @@ async function generatePage() {
           referenceImageDataUrl: state.referenceImageDataUrl,
           generateAiImages: state.generateAiImages,
           kvPlacement: state.kvPlacement,
+          kvTextAlign: state.kvTextAlign,
+          kvTextTone: state.kvTextTone,
           kvImgPos: state.kvImgPos,
           kvImgFit: state.kvImgFit,
         }),
@@ -1654,6 +1715,8 @@ async function generatePage() {
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         kvPlacement: state.kvPlacement,
+        kvTextAlign: state.kvTextAlign,
+        kvTextTone: state.kvTextTone,
         kvImgPos: state.kvImgPos,
         kvImgFit: state.kvImgFit,
         onProgress: (msg) => {
@@ -1667,7 +1730,9 @@ async function generatePage() {
     state.customNoticeGroups = null;
     renderConceptBanner(data.concept, data.engine);
     const finalHtml =
-      !state.currentBlueprint && state.kvPlacement !== 'right' ? applyKvPlacementToRawHtml(data.html) : data.html;
+      !state.currentBlueprint && (state.kvTextAlign !== 'left' || state.kvTextTone !== 'auto')
+        ? applyKvPlacementToRawHtml(data.html)
+        : data.html;
     renderHtmlInPreview(finalHtml);
     switchTab('preview');
     if (data.imageStatus === 'generated') {
@@ -1743,6 +1808,8 @@ async function refinePage() {
           referenceImageDataUrl: state.referenceImageDataUrl,
           generateAiImages: state.generateAiImages,
           kvPlacement: state.kvPlacement,
+          kvTextAlign: state.kvTextAlign,
+          kvTextTone: state.kvTextTone,
           kvImgPos: state.kvImgPos,
           kvImgFit: state.kvImgFit,
         }),
@@ -1769,6 +1836,8 @@ async function refinePage() {
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         kvPlacement: state.kvPlacement,
+        kvTextAlign: state.kvTextAlign,
+        kvTextTone: state.kvTextTone,
         kvImgPos: state.kvImgPos,
         kvImgFit: state.kvImgFit,
         onProgress: (msg) => {
@@ -1799,11 +1868,9 @@ async function regenerateKvImageOnly() {
   const prompt =
     state.currentBlueprint.imagePrompts?.kv ||
     `High-end studio 3D commercial product visual for ${state.currentTitle}, vibrant lighting, clean background`;
-  const bgHint =
-    state.kvPlacement === 'background'
-      ? ', wide cinematic full-bleed background scene with clean central space for hero typography'
-      : '';
-  const variationPrompt = `${prompt}${bgHint}, fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
+  const compHint = buildSamsungKvCompositionHint(state.kvPlacement, state.kvTextAlign);
+  const kvAspectRatio = state.kvPlacement === 'card-box' ? '4:3' : '16:9';
+  const variationPrompt = `${prompt}.${compHint} Fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
 
   const btn = $('btnRegenKvImage');
   btn.disabled = true;
@@ -1831,6 +1898,7 @@ async function regenerateKvImageOnly() {
         apiKey: state.settings.apiKey,
         prompt: variationPrompt,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        aspectRatio: kvAspectRatio,
       });
       dataUrl = imgRes?.dataUrl || null;
       if (!dataUrl && imgRes?.error) {
@@ -2357,7 +2425,7 @@ async function init() {
   $('btnMoveSecDown')?.addEventListener('click', () => moveSelectedSection(1));
   $('btnDeleteSec')?.addEventListener('click', deleteSelectedSection);
 
-  // KV 이미지 배치 (전체 배경 vs 우측/좌측/하단 영역) & 초점 위치/맞춤 즉시 반영
+  // KV 이미지 방식 (삼성형 전체 배경 / 배경 자연합성 / 개별 오브제) & 텍스트 위치 (좌/우/상단/중앙) 즉시 반영
   const handleKvPlacementClick = (e) => {
     const btn = e.target.closest('.seg-btn');
     if (!btn || !btn.dataset.kvplace) return;
@@ -2366,6 +2434,22 @@ async function init() {
   };
   $('kvPlacementSegment')?.addEventListener('click', handleKvPlacementClick);
   $('kvPlacementDesignSegment')?.addEventListener('click', handleKvPlacementClick);
+
+  const handleKvTextAlignClick = (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.kvalign) return;
+    state.kvTextAlign = btn.dataset.kvalign;
+    applyKvPlacementNow(true);
+  };
+  $('kvTextAlignSegment')?.addEventListener('click', handleKvTextAlignClick);
+  $('kvTextAlignDesignSegment')?.addEventListener('click', handleKvTextAlignClick);
+
+  $('kvTextToneSegment')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.kvtone) return;
+    state.kvTextTone = btn.dataset.kvtone;
+    applyKvPlacementNow(true);
+  });
 
   $('kvImgPosSegment')?.addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn');

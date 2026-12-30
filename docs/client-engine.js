@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=24';
-import { renderBlueprintToHtml } from './module-renderer.js?v=24';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=25';
+import { renderBlueprintToHtml } from './module-renderer.js?v=25';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -432,10 +432,16 @@ async function toBase64Parts(imageUrlOrDataUrl) {
   }
 }
 
-export async function generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl = null }) {
+export async function generateGeminiImageDirect({
+  apiKey,
+  prompt,
+  referenceImageDataUrl = null,
+  aspectRatio = '16:9',
+}) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'API 키 또는 이미지 프롬프트가 비어 있습니다.' };
   const referenceImageData = await toBase64Parts(referenceImageDataUrl);
-  const strictPrompt = `${prompt}\n\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks anywhere in the image. Clean studio lighting, sharp focus.`;
+  const ratioNote = aspectRatio === '16:9' ? 'Wide 16:9 horizontal widescreen hero banner composition.' : '';
+  const strictPrompt = `${prompt}\n\n${ratioNote}\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks, NO rectangular inner frames or card borders anywhere in the image. Clean studio lighting, sharp focus.`;
   let lastError = '';
 
   const nativeModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
@@ -485,7 +491,7 @@ export async function generateGeminiImageDirect({ apiKey, prompt, referenceImage
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           instances: [{ prompt: strictPrompt }],
-          parameters: { sampleCount: 1, aspectRatio: '4:3' },
+          parameters: { sampleCount: 1, aspectRatio: aspectRatio || '16:9' },
         }),
       }
     );
@@ -528,9 +534,10 @@ async function discoverOpenAiImageModels(apiKey) {
   }
 }
 
-export async function generateOpenAiImageDirect({ apiKey, prompt }) {
+export async function generateOpenAiImageDirect({ apiKey, prompt, aspectRatio = '16:9' }) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'OpenAI API 키가 비어 있습니다.' };
-  const strictPrompt = `${prompt} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
+  const isWide = aspectRatio === '16:9';
+  const strictPrompt = `${prompt} ${isWide ? 'Wide 16:9 horizontal widescreen hero banner canvas, seamless full-bleed background with NO inner boxes or borders.' : ''} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
   const errors = [];
 
   // 1) 사용자 OpenAI 계정에서 실제 활성화된 최신 이미지 모델 자동 탐색 + 최신 2026 모델 우선 폴백
@@ -544,32 +551,39 @@ export async function generateOpenAiImageDirect({ apiKey, prompt }) {
     ]),
   ];
 
+  const preferredSizes = isWide ? ['1536x1024', '1024x1024'] : ['1024x1024'];
   for (const model of candidateModels) {
-    try {
-      const res = await fetch('https://api.openai.com/v1/images/generations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, prompt: strictPrompt, n: 1, size: '1024x1024' }),
-      });
-      if (res.ok) {
-        const d = await res.json();
-        const item = d.data?.[0];
-        if (item?.b64_json) {
-          return { dataUrl: `data:image/png;base64,${item.b64_json}`, model };
-        }
-        if (item?.url) {
-          const parts = await toBase64Parts(item.url);
-          if (parts?.base64) {
-            return { dataUrl: `data:${parts.mimeType};base64,${parts.base64}`, model };
+    for (const size of preferredSizes) {
+      try {
+        const res = await fetch('https://api.openai.com/v1/images/generations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({ model, prompt: strictPrompt, n: 1, size }),
+        });
+        if (res.ok) {
+          const d = await res.json();
+          const item = d.data?.[0];
+          if (item?.b64_json) {
+            return { dataUrl: `data:image/png;base64,${item.b64_json}`, model };
           }
-          return { dataUrl: item.url, model };
+          if (item?.url) {
+            const parts = await toBase64Parts(item.url);
+            if (parts?.base64) {
+              return { dataUrl: `data:${parts.mimeType};base64,${parts.base64}`, model };
+            }
+            return { dataUrl: item.url, model };
+          }
+        } else {
+          const err = await res.json().catch(() => null);
+          const msg = err?.error?.message || String(res.status);
+          errors.push(`${model}(${size}): ${msg}`);
+          // 모델 자체가 없는 에러면 다음 사이즈 시도 없이 다음 모델로 이동
+          if (/does not exist|not found|not supported/i.test(msg) && !/size/i.test(msg)) break;
         }
-      } else {
-        const err = await res.json().catch(() => null);
-        errors.push(`${model}: ${err?.error?.message || res.status}`);
+      } catch (e) {
+        errors.push(`${model}(${size}): ${e.message}`);
+        break;
       }
-    } catch (e) {
-      errors.push(`${model}: ${e.message}`);
     }
   }
 
@@ -603,11 +617,33 @@ export async function generateOpenAiImageDirect({ apiKey, prompt }) {
   return { dataUrl: null, error: errors.join(' / ') || 'OpenAI 이미지 생성에 실패했습니다.' };
 }
 
-export async function generateAiImageDirect({ provider = 'gemini', apiKey, prompt, referenceImageDataUrl = null }) {
+export async function generateAiImageDirect({
+  provider = 'gemini',
+  apiKey,
+  prompt,
+  referenceImageDataUrl = null,
+  aspectRatio = '16:9',
+}) {
   if (provider === 'openai') {
-    return generateOpenAiImageDirect({ apiKey, prompt });
+    return generateOpenAiImageDirect({ apiKey, prompt, aspectRatio });
   }
-  return generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl });
+  return generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl, aspectRatio });
+}
+
+export function buildSamsungKvCompositionHint(kvPlacement = 'bg-seamless', kvTextAlign = 'left') {
+  if (kvPlacement === 'card-box') {
+    return ' Isolated 3D commercial hero product object centered cleanly on a cohesive studio backdrop.';
+  }
+  if (kvTextAlign === 'right') {
+    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The RIGHT 44% of the frame is completely clean, empty, smooth negative space in the background tone reserved for headline typography. The LEFT 56% features the 3D hero objects arranged organically directly on the exact same seamless background surface with soft natural studio shadows. Unified single canvas, NO inner box, NO card frame, NO borders.';
+  }
+  if (kvTextAlign === 'top') {
+    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The UPPER 42% of the frame is completely clean, empty, smooth negative space in the background tone reserved for top-centered headline typography. The LOWER 58% showcases the 3D hero objects arranged organically directly on the exact same seamless background surface with soft studio shadows. Unified single canvas, NO inner box, NO borders.';
+  }
+  if (kvTextAlign === 'center') {
+    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The CENTER has calm uncluttered breathing room for centered overlay typography, while 3D hero objects are arranged gracefully around the left, right, and lower periphery on the exact same seamless background surface. NO inner box, NO borders.';
+  }
+  return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The LEFT 44% of the frame is completely clean, empty, smooth negative space in the background tone reserved for headline typography. The RIGHT 56% features the 3D hero objects arranged organically directly on the exact same seamless background surface with soft natural studio shadows. Unified single canvas, NO inner box, NO card frame, NO borders.';
 }
 
 export async function callAiClientDirect({
@@ -625,7 +661,9 @@ export async function callAiClientDirect({
   referenceImageDataUrl = null,
   colorPalette = null,
   generateAiImages = true,
-  kvPlacement = null,
+  kvPlacement = 'bg-seamless',
+  kvTextAlign = 'left',
+  kvTextTone = 'auto',
   kvImgPos = 'center',
   kvImgFit = 'cover',
   instruction = null,
@@ -805,16 +843,20 @@ export async function callAiClientDirect({
     const colorHint = colorPalette
       ? ` Dominant color palette: ${colorPalette.primary} and ${colorPalette.accent} on a clean ${colorPalette.tint} background.`
       : '';
-    const placementHint =
-      kvPlacement === 'background'
-        ? ' Wide full-bleed promotional hero background artwork with atmospheric depth and clean balanced breathing room in the center for overlay typography.'
-        : '';
+    const placementHint = buildSamsungKvCompositionHint(kvPlacement, kvTextAlign);
     const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${colorHint}${placementHint}`;
+    const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([
-      generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl }),
+      generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl, aspectRatio: kvAspectRatio }),
       hasFeatureModule && blueprint?.imagePrompts?.feature
-        ? generateAiImageDirect({ provider, apiKey, prompt: blueprint.imagePrompts.feature, referenceImageDataUrl })
+        ? generateAiImageDirect({
+            provider,
+            apiKey,
+            prompt: blueprint.imagePrompts.feature,
+            referenceImageDataUrl,
+            aspectRatio: '4:3',
+          })
         : Promise.resolve({ dataUrl: null }),
     ]);
     if (kvRes?.dataUrl) images.kv = kvRes.dataUrl;
@@ -823,7 +865,15 @@ export async function callAiClientDirect({
     imageError = kvRes?.error || '';
   }
 
-  const html = renderBlueprintToHtml(blueprint, { layoutMode, images, kvPlacement, kvImgPos, kvImgFit });
+  const html = renderBlueprintToHtml(blueprint, {
+    layoutMode,
+    images,
+    kvPlacement,
+    kvTextAlign,
+    kvTextTone,
+    kvImgPos,
+    kvImgFit,
+  });
 
   return {
     concept: blueprint.concept || {

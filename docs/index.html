@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=24" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v24</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v25</span></div>
         </div>
       </div>
 
@@ -178,12 +178,20 @@
                 <span>🎨 AI 3D 키비주얼 이미지 자동 생성</span>
               </label>
               <div class="field-group">
-                <label class="field-label">KV 이미지 배치 (배경 vs 전용 영역)</label>
-                <div class="segmented segmented-4" id="kvPlacementDesignSegment">
-                  <button type="button" class="seg-btn active" data-kvplace="right">우측 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="left">좌측 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="bottom">하단 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="background">전체 배경</button>
+                <label class="field-label">KV 이미지 방식 (삼성형 배경 통합 vs 개별 오브제)</label>
+                <div class="segmented segmented-3" id="kvPlacementDesignSegment">
+                  <button type="button" class="seg-btn active" data-kvplace="bg-seamless">전체 배경</button>
+                  <button type="button" class="seg-btn" data-kvplace="bg-blend">배경 자연합성</button>
+                  <button type="button" class="seg-btn" data-kvplace="card-box">개별 오브제</button>
+                </div>
+              </div>
+              <div class="field-group">
+                <label class="field-label">KV 텍스트 위치</label>
+                <div class="segmented segmented-4" id="kvTextAlignDesignSegment">
+                  <button type="button" class="seg-btn active" data-kvalign="left">좌측</button>
+                  <button type="button" class="seg-btn" data-kvalign="right">우측</button>
+                  <button type="button" class="seg-btn" data-kvalign="top">상단</button>
+                  <button type="button" class="seg-btn" data-kvalign="center">중앙</button>
                 </div>
               </div>
             </section>
@@ -290,30 +298,47 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">이미지 적용 방식</label>
-                <div class="segmented segmented-4" id="kvPlacementSegment">
-                  <button type="button" class="seg-btn active" data-kvplace="right">우측 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="left">좌측 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="bottom">하단 영역</button>
-                  <button type="button" class="seg-btn" data-kvplace="background">전체 배경</button>
+                <label class="field-label">KV 이미지 방식</label>
+                <div class="segmented segmented-3" id="kvPlacementSegment">
+                  <button type="button" class="seg-btn active" data-kvplace="bg-seamless" title="삼성전자 KV처럼 테두리·박스 없이 한 장의 전체 배경에 자연스럽게 깔립니다.">전체 배경</button>
+                  <button type="button" class="seg-btn" data-kvplace="bg-blend" title="이미 뽑은 이미지의 경계를 배경에 페더 그라데이션으로 녹여 합칩니다.">배경 자연합성</button>
+                  <button type="button" class="seg-btn" data-kvplace="card-box" title="투명 PNG 오브제나 개별 이미지 영역을 텍스트와 분리해 배치합니다.">개별 오브제</button>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">텍스트 위치 (배경 유지 · 카피 위치만 이동)</label>
+                <div class="segmented segmented-4" id="kvTextAlignSegment">
+                  <button type="button" class="seg-btn active" data-kvalign="left">좌측</button>
+                  <button type="button" class="seg-btn" data-kvalign="right">우측</button>
+                  <button type="button" class="seg-btn" data-kvalign="top">상단</button>
+                  <button type="button" class="seg-btn" data-kvalign="center">중앙</button>
                 </div>
               </div>
 
               <div class="kv-pos-row">
                 <div class="field-group kv-pos-col">
-                  <label class="field-label">이미지 초점 위치</label>
+                  <label class="field-label">글자 톤</label>
+                  <div class="segmented segmented-3 segmented-compact" id="kvTextToneSegment">
+                    <button type="button" class="seg-btn active" data-kvtone="auto">자동</button>
+                    <button type="button" class="seg-btn" data-kvtone="dark">다크</button>
+                    <button type="button" class="seg-btn" data-kvtone="light">화이트</button>
+                  </div>
+                </div>
+                <div class="field-group kv-pos-col">
+                  <label class="field-label">이미지 초점</label>
                   <div class="segmented segmented-3 segmented-compact" id="kvImgPosSegment">
                     <button type="button" class="seg-btn" data-kvpos="top">상단</button>
                     <button type="button" class="seg-btn active" data-kvpos="center">중앙</button>
                     <button type="button" class="seg-btn" data-kvpos="bottom">하단</button>
                   </div>
                 </div>
-                <div class="field-group kv-fit-col">
-                  <label class="field-label">비율 맞춤</label>
-                  <div class="segmented segmented-2 segmented-compact" id="kvImgFitSegment">
-                    <button type="button" class="seg-btn active" data-kvfit="cover">채우기</button>
-                    <button type="button" class="seg-btn" data-kvfit="contain">원본</button>
-                  </div>
+              </div>
+
+              <div class="field-group">
+                <div class="segmented segmented-2 segmented-compact" id="kvImgFitSegment">
+                  <button type="button" class="seg-btn active" data-kvfit="cover">배경 꽉 채우기</button>
+                  <button type="button" class="seg-btn" data-kvfit="contain">원본 비율 (PNG 오브제)</button>
                 </div>
               </div>
             </section>
@@ -581,6 +606,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=24"></script>
+  <script type="module" src="./app.js?v=25"></script>
 </body>
 </html>

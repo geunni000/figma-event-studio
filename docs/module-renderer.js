@@ -102,80 +102,59 @@ function fallbackProductSvg(name = '', idx = 0, primary = '#3617CE', accent = '#
   </svg>`;
 }
 
-function resolveKvPlacement(hero = {}, theme = {}, kvPlacement = null) {
-  if (kvPlacement && ['right', 'left', 'bottom', 'background'].includes(kvPlacement)) {
-    return kvPlacement;
+function normalizeKvOptions(hero = {}, theme = {}, kvOpts = {}) {
+  let placement = kvOpts.kvPlacement || hero.kvPlacement || null;
+  let align = kvOpts.kvTextAlign || hero.kvTextAlign || null;
+
+  // 이전 v24 값 하위 호환 매핑
+  if (placement === 'background') placement = 'bg-seamless';
+  if (placement === 'right') {
+    placement = 'card-box';
+    align = align || 'left';
+  } else if (placement === 'left') {
+    placement = 'card-box';
+    align = align || 'right';
+  } else if (placement === 'bottom') {
+    placement = 'card-box';
+    align = align || 'top';
   }
-  if (hero.kvPlacement && ['right', 'left', 'bottom', 'background'].includes(hero.kvPlacement)) {
-    return hero.kvPlacement;
+
+  if (!['bg-seamless', 'bg-blend', 'card-box'].includes(placement)) {
+    placement = 'bg-seamless';
   }
-  const style = hero.heroStyle || theme.heroStyle || 'split-studio';
-  if (style === 'centered-immersive') return 'background';
-  if (style === 'editorial-poster') return 'bottom';
-  return 'right';
+  if (!['left', 'right', 'top', 'center'].includes(align)) {
+    const style = hero.heroStyle || theme.heroStyle || 'split-studio';
+    align = style === 'centered-immersive' ? 'center' : style === 'editorial-poster' ? 'top' : 'left';
+  }
+
+  const rawTone = kvOpts.kvTextTone || hero.kvTextTone || 'auto';
+  const themeHeroColor = String(theme.heroTextColor || '#111111').trim().toLowerCase();
+  const themeIsLightText = /^#(?:[ef]|d[0-9a-f])|^rgb\(\s*2/i.test(themeHeroColor);
+  const resolvedTone =
+    rawTone === 'dark' ? 'dark' : rawTone === 'light' ? 'light' : themeIsLightText ? 'light' : 'dark';
+
+  const imgPos = ['top', 'center', 'bottom', 'left', 'right'].includes(kvOpts.kvImgPos) ? kvOpts.kvImgPos : 'center';
+  const imgFit = kvOpts.kvImgFit === 'contain' ? 'contain' : 'cover';
+
+  return { placement, align, tone: resolvedTone, imgPos, imgFit };
 }
 
 function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
   const style = hero.heroStyle || theme.heroStyle || 'split-studio';
-  const placement = resolveKvPlacement(hero, theme, kvOpts.kvPlacement);
-  const imgPos = ['top', 'center', 'bottom', 'left', 'right'].includes(kvOpts.kvImgPos) ? kvOpts.kvImgPos : 'center';
-  const imgFit = kvOpts.kvImgFit === 'contain' ? 'contain' : 'cover';
+  const { placement, align, tone, imgPos, imgFit } = normalizeKvOptions(hero, theme, kvOpts);
   const imgInlineStyle = `object-fit:${imgFit};object-position:${imgPos};`;
   const kvImg = images.kv || null;
   const badges = Array.isArray(hero.badges) ? hero.badges.slice(0, 3) : [];
+  const isCenteredCopy = align === 'top' || align === 'center';
+  const pillsClass = isCenteredCopy ? 'm-hero-pills' : 'm-hero-pills m-pills-left';
 
-  // 0) 라운드 배너 카드형 KV (와이어프레임 'KV 배너 형태' 1:1 대응)
-  if (style === 'banner-card') {
-    if (placement === 'background') {
-      return `
-      <header class="m-hero-card-sec" data-section="hero" data-kv-placement="background">
-        <div class="ev-inner">
-          <div class="m-hero-banner-card m-hero-banner-bg">
-            ${kvImg ? `<img class="m-hero-bg-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />` : ''}
-            <div class="m-hero-scrim m-hero-card-scrim"></div>
-            <div class="m-hero-banner-copy m-hero-banner-copy-over">
+  const copyInnerHtml = (isCard) => `
               ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
-              <h1 class="m-hero-banner-title">
-                ${hero.titleLine1 ? `<span class="m-hb-t1">${esc(hero.titleLine1)}</span>` : ''}
-                <span class="m-hb-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
+              <h1 class="${isCard ? 'm-hero-banner-title' : 'm-hero-title'}">
+                ${hero.titleLine1 ? `<span class="${isCard ? 'm-hb-t1' : 'm-hero-t1'}">${esc(hero.titleLine1)}</span>` : ''}
+                <span class="${isCard ? 'm-hb-t2' : 'm-hero-t2'}">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
               </h1>
-              ${hero.subtitle ? `<p class="m-hero-banner-sub">${esc(hero.subtitle)}</p>` : ''}
-              ${
-                hero.period || badges.length
-                  ? `<div class="m-hero-pills">
-                ${hero.period ? `<span class="m-hero-pill">${esc(hero.period)}</span>` : ''}
-                ${badges.map((b) => `<span class="m-hero-pill">${esc(b)}</span>`).join('')}
-              </div>`
-                  : ''
-              }
-              ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
-            </div>
-          </div>
-        </div>
-      </header>`;
-    }
-
-    const cardModClass =
-      placement === 'left'
-        ? ' m-hero-pos-left'
-        : placement === 'bottom'
-        ? ' m-hero-banner-bottom'
-        : '';
-    const pillsClass = placement === 'bottom' ? 'm-hero-pills' : 'm-hero-pills m-pills-left';
-    const visualClass =
-      placement === 'bottom' ? 'm-hero-banner-visual m-hero-banner-visual-wide' : 'm-hero-banner-visual';
-
-    return `
-      <header class="m-hero-card-sec" data-section="hero" data-kv-placement="${placement}">
-        <div class="ev-inner">
-          <div class="m-hero-banner-card${cardModClass}">
-            <div class="m-hero-banner-copy">
-              ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
-              <h1 class="m-hero-banner-title">
-                ${hero.titleLine1 ? `<span class="m-hb-t1">${esc(hero.titleLine1)}</span>` : ''}
-                <span class="m-hb-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
-              </h1>
-              ${hero.subtitle ? `<p class="m-hero-banner-sub">${esc(hero.subtitle)}</p>` : ''}
+              ${hero.subtitle ? `<p class="${isCard ? 'm-hero-banner-sub' : 'm-hero-sub'}">${esc(hero.subtitle)}</p>` : ''}
               ${
                 hero.period || badges.length
                   ? `<div class="${pillsClass}">
@@ -184,7 +163,50 @@ function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
               </div>`
                   : ''
               }
-              ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
+              ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}`;
+
+  // 0) 라운드 배너 카드형 KV (와이어프레임 'KV 배너 형태' 1:1 대응)
+  if (style === 'banner-card') {
+    // 0-A) 배경 통합 (삼성형) / 배경 자연합성 — 테두리·박스 없이 한 장의 배경 위에 텍스트 배치 유지!
+    if (placement === 'bg-seamless' || placement === 'bg-blend') {
+      const bgLayerHtml =
+        placement === 'bg-blend'
+          ? kvImg
+            ? `<div class="m-hero-blend-layer m-blend-for-${align}"><img class="m-hero-blend-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" /></div>`
+            : `<div class="m-hero-float-svg m-blend-for-${align}">${fallbackKvSvg(theme.primary, theme.accent)}</div>`
+          : kvImg
+          ? `<img class="m-hero-bg-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />`
+          : `<div class="m-hero-float-svg m-blend-for-${align}">${fallbackKvSvg(theme.primary, theme.accent)}</div>`;
+
+      return `
+      <header class="m-hero-card-sec" data-section="hero" data-kv-placement="${placement}" data-kv-align="${align}" data-kv-tone="${tone}">
+        <div class="ev-inner">
+          <div class="m-hero-banner-card m-hero-seamless m-kv-align-${align} m-kv-tone-${tone}">
+            ${bgLayerHtml}
+            ${placement === 'bg-seamless' && kvImg ? `<div class="m-hero-dir-scrim"></div>` : ''}
+            <div class="m-hero-banner-copy m-hero-seamless-copy">
+              ${copyInnerHtml(true)}
+            </div>
+          </div>
+        </div>
+      </header>`;
+    }
+
+    // 0-B) 영역 분리 (카드 박스형)
+    const cardModClass =
+      align === 'right'
+        ? ' m-hero-pos-left'
+        : isCenteredCopy
+        ? ' m-hero-banner-bottom'
+        : '';
+    const visualClass = `${isCenteredCopy ? 'm-hero-banner-visual m-hero-banner-visual-wide' : 'm-hero-banner-visual'}${imgFit === 'contain' ? ' m-hero-visual-clean' : ''}`;
+
+    return `
+      <header class="m-hero-card-sec" data-section="hero" data-kv-placement="card-box" data-kv-align="${align}" data-kv-tone="${tone}">
+        <div class="ev-inner">
+          <div class="m-hero-banner-card m-kv-tone-${tone}${cardModClass}">
+            <div class="m-hero-banner-copy">
+              ${copyInnerHtml(true)}
             </div>
             <div class="${visualClass}">
               ${kvImg ? `<img class="m-hero-art-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />` : fallbackKvSvg(theme.primary, theme.accent)}
@@ -194,73 +216,54 @@ function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
       </header>`;
   }
 
-  // 1) 전체 배경 모드 (KV 이미지가 히어로 배경 전체를 채우고 가독성 스크림 위에 타이포 배치)
-  if (placement === 'background') {
+  // 1) 풀와이드 KV — 배경 통합 (삼성형) / 배경 자연합성 (기본값!)
+  if (placement === 'bg-seamless' || placement === 'bg-blend') {
+    const bgLayerHtml =
+      placement === 'bg-blend'
+        ? kvImg
+          ? `<div class="m-hero-blend-layer m-blend-for-${align}"><img class="m-hero-blend-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" /></div>`
+          : `<div class="m-hero-float-svg m-blend-for-${align}">${fallbackKvSvg(theme.primary, theme.accent)}</div>`
+        : kvImg
+        ? `<img class="m-hero-bg-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />`
+        : `<div class="m-hero-float-svg m-blend-for-${align}">${fallbackKvSvg(theme.primary, theme.accent)}</div>`;
+
     return `
-      <header class="m-hero m-hero-immersive" data-section="hero" data-kv-placement="background">
-        ${kvImg ? `<img class="m-hero-bg-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />` : ''}
-        <div class="m-hero-scrim"></div>
-        <div class="ev-inner m-hero-immersive-inner">
-          ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
-          <h1 class="m-hero-title">
-            ${hero.titleLine1 ? `<span class="m-hero-t1">${esc(hero.titleLine1)}</span>` : ''}
-            <span class="m-hero-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
-          </h1>
-          ${hero.subtitle ? `<p class="m-hero-sub">${esc(hero.subtitle)}</p>` : ''}
-          <div class="m-hero-pills">
-            ${hero.period ? `<span class="m-hero-pill">${esc(hero.period)}</span>` : ''}
-            ${badges.map((b) => `<span class="m-hero-pill">${esc(b)}</span>`).join('')}
+      <header class="m-hero m-hero-seamless m-kv-align-${align} m-kv-tone-${tone}" data-section="hero" data-kv-placement="${placement}" data-kv-align="${align}" data-kv-tone="${tone}">
+        ${bgLayerHtml}
+        ${placement === 'bg-seamless' && kvImg ? `<div class="m-hero-dir-scrim"></div>` : ''}
+        <div class="ev-inner m-hero-seamless-inner">
+          <div class="m-hero-copy m-hero-seamless-copy">
+            ${copyInnerHtml(false)}
           </div>
-          ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
         </div>
       </header>`;
   }
 
-  // 2) 하단 영역 모드 (상단 중앙 타이포 + 하단 와이드 KV 이미지 프레임)
-  if (placement === 'bottom') {
+  // 2) 영역 분리 — 상단/중앙 텍스트 + 하단 와이드 KV 박스
+  if (isCenteredCopy) {
     return `
-      <header class="m-hero m-hero-editorial" data-section="hero" data-kv-placement="bottom">
+      <header class="m-hero m-hero-editorial m-kv-tone-${tone}" data-section="hero" data-kv-placement="card-box" data-kv-align="${align}" data-kv-tone="${tone}">
         <div class="ev-inner">
           <div class="m-hero-center">
-            ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
-            <h1 class="m-hero-title">
-              ${hero.titleLine1 ? `<span class="m-hero-t1">${esc(hero.titleLine1)}</span>` : ''}
-              <span class="m-hero-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
-            </h1>
-            ${hero.subtitle ? `<p class="m-hero-sub">${esc(hero.subtitle)}</p>` : ''}
-            <div class="m-hero-pills">
-              ${hero.period ? `<span class="m-hero-pill">${esc(hero.period)}</span>` : ''}
-              ${badges.map((b) => `<span class="m-hero-pill">${esc(b)}</span>`).join('')}
-            </div>
-            ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
+            ${copyInnerHtml(false)}
           </div>
-          <div class="m-hero-poster-frame">
+          <div class="m-hero-poster-frame${imgFit === 'contain' ? ' m-hero-visual-clean' : ''}">
             ${kvImg ? `<img class="m-hero-poster-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />` : fallbackKvSvg(theme.primary, theme.accent)}
           </div>
         </div>
       </header>`;
   }
 
-  // 3) 우측/좌측 영역 분할형 (카피 + 전용 KV 이미지 영역)
-  const splitModClass = placement === 'left' ? ' m-hero-pos-left' : '';
+  // 3) 영역 분리 — 좌/우 분할형 (카피 + 전용 KV 박스)
+  const splitModClass = align === 'right' ? ' m-hero-pos-left' : '';
   return `
-      <header class="m-hero m-hero-split" data-section="hero" data-kv-placement="${placement}">
+      <header class="m-hero m-hero-split m-kv-tone-${tone}" data-section="hero" data-kv-placement="card-box" data-kv-align="${align}" data-kv-tone="${tone}">
         <div class="ev-inner">
           <div class="m-hero-split-grid${splitModClass}">
             <div class="m-hero-copy">
-              ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
-              <h1 class="m-hero-title">
-                ${hero.titleLine1 ? `<span class="m-hero-t1">${esc(hero.titleLine1)}</span>` : ''}
-                <span class="m-hero-t2">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
-              </h1>
-              ${hero.subtitle ? `<p class="m-hero-sub">${esc(hero.subtitle)}</p>` : ''}
-              <div class="m-hero-pills m-pills-left">
-                ${hero.period ? `<span class="m-hero-pill">${esc(hero.period)}</span>` : ''}
-                ${badges.map((b) => `<span class="m-hero-pill">${esc(b)}</span>`).join('')}
-              </div>
-              ${hero.ctaText ? `<a class="m-cta-primary" href="#event-cta">${esc(hero.ctaText)} ›</a>` : ''}
+              ${copyInnerHtml(false)}
             </div>
-            <div class="m-hero-art-box">
+            <div class="m-hero-art-box${imgFit === 'contain' ? ' m-hero-visual-clean' : ''}">
               ${
                 kvImg
                   ? `<img class="m-hero-art-img" src="${kvImg}" alt="Key Visual" style="${imgInlineStyle}" />`
@@ -849,7 +852,15 @@ function renderSectionModule(sec, idx, theme, images) {
 
 export function renderBlueprintToHtml(
   blueprint,
-  { layoutMode = 'pc-full', images = {}, kvPlacement = null, kvImgPos = 'center', kvImgFit = 'cover' } = {}
+  {
+    layoutMode = 'pc-full',
+    images = {},
+    kvPlacement = null,
+    kvTextAlign = null,
+    kvTextTone = 'auto',
+    kvImgPos = 'center',
+    kvImgFit = 'cover',
+  } = {}
 ) {
   const t = {
     bg: '#FFFFFF',
@@ -899,20 +910,17 @@ export function renderBlueprintToHtml(
     .ev-boxed-wrap { width: ${isPcBoxed ? '1180px' : '100%'}; max-width: ${isPcBoxed ? '1180px' : '100%'}; margin: 0 auto; background: ${t.bg}; overflow: hidden; }
     .ev-inner { width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 1180px; margin: 0 auto; padding: 0 60px; }
 
-    /* === HERO VARIANTS === */
+    /* === HERO VARIANTS (Samsung-style Seamless BG + Flexible Text Position) === */
     .m-hero-card-sec { width: 100%; background: ${t.bg}; padding: 36px 0 28px; }
-    .m-hero-banner-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 44px; min-height: 384px; padding: 52px 64px; border-radius: 30px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; box-shadow: 0 22px 54px rgba(15,23,42,0.12); overflow: hidden; }
+    .m-hero-banner-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 44px; min-height: 410px; padding: 56px 68px; border-radius: 30px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; box-shadow: 0 22px 54px rgba(15,23,42,0.10); overflow: hidden; }
     .m-hero-banner-card.m-hero-pos-left { flex-direction: row-reverse; }
     .m-hero-banner-card.m-hero-banner-bottom { flex-direction: column; text-align: center; gap: 32px; padding: 52px 56px 44px; }
     .m-hero-banner-card.m-hero-banner-bottom .m-hero-banner-copy { text-align: center; max-width: 780px; }
-    .m-hero-banner-card.m-hero-banner-bg { justify-content: center; text-align: center; min-height: 440px; padding: 72px 64px; color: #FFFFFF; }
     .m-hero-banner-copy { flex: 1; text-align: left; }
-    .m-hero-banner-copy-over { position: relative; z-index: 2; text-align: center; max-width: 780px; color: #FFFFFF; }
-    .m-hero-banner-bg .m-hero-pill { color: #FFFFFF; background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.34); }
     .m-hero-banner-title { font-size: 46px; font-weight: 900; line-height: 1.2; letter-spacing: -0.03em; margin-bottom: 16px; word-break: keep-all; }
     .m-hb-t1 { display: block; font-size: 28px; font-weight: 700; opacity: 0.92; margin-bottom: 6px; }
     .m-hb-t2 { display: block; }
-    .m-hero-banner-sub { font-size: 19px; opacity: 0.9; line-height: 1.5; margin-bottom: 24px; word-break: keep-all; }
+    .m-hero-banner-sub { font-size: 19px; opacity: 0.88; line-height: 1.5; margin-bottom: 24px; word-break: keep-all; }
     .m-hero-banner-visual { width: 380px; height: 290px; flex-shrink: 0; border-radius: 24px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
     .m-hero-banner-visual-wide { width: 100%; height: 340px; }
 
@@ -922,14 +930,65 @@ export function renderBlueprintToHtml(
     .m-hero-split-grid.m-hero-pos-left { flex-direction: row-reverse; }
     .m-hero-copy { flex: 1; text-align: left; }
     .m-hero-art-box { width: 440px; height: 360px; flex-shrink: 0; border-radius: 30px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 28px 64px rgba(0,0,0,0.34); }
+    .m-hero-visual-clean { background: transparent !important; border: none !important; box-shadow: none !important; }
     .m-hero-art-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-    .m-hero-immersive { min-height: 620px; display: flex; align-items: center; padding: 104px 0; color: #FFFFFF; }
-    .m-hero-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
-    .m-hero-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,12,28,0.48) 0%, rgba(10,12,28,0.68) 100%); z-index: 1; }
-    .m-hero-card-scrim { background: linear-gradient(180deg, rgba(10,12,28,0.44) 0%, rgba(10,12,28,0.66) 100%); }
-    .m-hero-immersive-inner { position: relative; z-index: 2; text-align: center; color: #FFFFFF; }
-    .m-hero-immersive .m-hero-pill { color: #FFFFFF; background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.34); }
+    /* Seamless Full-Bleed Background & Borderless Feather Blend */
+    .m-hero-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; display: block; }
+    .m-hero-blend-layer { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }
+    .m-hero-blend-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .m-hero-float-svg { position: absolute; z-index: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0.94; }
+    .m-blend-for-left { top: 0; right: 0; bottom: 0; width: 62%; -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 16%, #000 34%, #000 100%); mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 16%, #000 34%, #000 100%); }
+    .m-blend-for-right { top: 0; left: 0; bottom: 0; width: 62%; -webkit-mask-image: linear-gradient(to left, transparent 0%, rgba(0,0,0,0.45) 16%, #000 34%, #000 100%); mask-image: linear-gradient(to left, transparent 0%, rgba(0,0,0,0.45) 16%, #000 34%, #000 100%); }
+    .m-blend-for-top { left: 0; right: 0; bottom: 0; height: 64%; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.5) 18%, #000 38%, #000 100%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.5) 18%, #000 38%, #000 100%); }
+    .m-blend-for-center { inset: 0; opacity: 0.88; }
+
+    /* Seamless Hero & Card Layout Alignment (좌측 / 우측 / 상단 / 중앙) */
+    .m-hero.m-hero-seamless { min-height: 580px; display: flex; align-items: stretch; }
+    .m-hero-seamless-inner { position: relative; z-index: 2; display: flex; width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 1180px; min-height: 580px; padding: 72px 60px; }
+    .m-hero-seamless-copy { position: relative; z-index: 2; flex: 0 1 auto; }
+
+    .m-hero.m-kv-align-left .m-hero-seamless-inner { align-items: center; justify-content: flex-start; }
+    .m-hero.m-kv-align-left .m-hero-seamless-copy { max-width: 540px; text-align: left; }
+    .m-hero.m-kv-align-right .m-hero-seamless-inner { align-items: center; justify-content: flex-end; }
+    .m-hero.m-kv-align-right .m-hero-seamless-copy { max-width: 540px; text-align: left; }
+    .m-hero.m-kv-align-top .m-hero-seamless-inner { align-items: flex-start; justify-content: center; min-height: 620px; padding-top: 68px; }
+    .m-hero.m-kv-align-top .m-hero-seamless-copy { max-width: 780px; text-align: center; }
+    .m-hero.m-kv-align-center .m-hero-seamless-inner { align-items: center; justify-content: center; }
+    .m-hero.m-kv-align-center .m-hero-seamless-copy { max-width: 780px; text-align: center; }
+
+    .m-hero-banner-card.m-hero-seamless { min-height: 430px; padding: 60px 68px; }
+    .m-hero-banner-card.m-kv-align-left { justify-content: flex-start; align-items: center; }
+    .m-hero-banner-card.m-kv-align-left .m-hero-seamless-copy { max-width: 520px; text-align: left; }
+    .m-hero-banner-card.m-kv-align-right { justify-content: flex-end; align-items: center; }
+    .m-hero-banner-card.m-kv-align-right .m-hero-seamless-copy { max-width: 520px; text-align: left; }
+    .m-hero-banner-card.m-kv-align-top { justify-content: center; align-items: flex-start; min-height: 500px; padding-top: 52px; }
+    .m-hero-banner-card.m-kv-align-top .m-hero-seamless-copy { max-width: 760px; text-align: center; }
+    .m-hero-banner-card.m-kv-align-center { justify-content: center; align-items: center; min-height: 450px; }
+    .m-hero-banner-card.m-kv-align-center .m-hero-seamless-copy { max-width: 760px; text-align: center; }
+
+    /* Subtle Directional Readability Fade (Zero Muddy Dark Box on Light Samsung KVs) */
+    .m-hero-dir-scrim { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+    .m-kv-tone-dark.m-kv-align-left .m-hero-dir-scrim { background: linear-gradient(90deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.12) 42%, rgba(255,255,255,0) 66%); }
+    .m-kv-tone-dark.m-kv-align-right .m-hero-dir-scrim { background: linear-gradient(270deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.12) 42%, rgba(255,255,255,0) 66%); }
+    .m-kv-tone-dark.m-kv-align-top .m-hero-dir-scrim { background: linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.14) 44%, rgba(255,255,255,0) 68%); }
+    .m-kv-tone-dark.m-kv-align-center .m-hero-dir-scrim { background: radial-gradient(ellipse at center, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.14) 52%, rgba(255,255,255,0) 80%); }
+
+    .m-kv-tone-light.m-kv-align-left .m-hero-dir-scrim { background: linear-gradient(90deg, rgba(10,12,28,0.56) 0%, rgba(10,12,28,0.18) 46%, rgba(10,12,28,0) 74%); }
+    .m-kv-tone-light.m-kv-align-right .m-hero-dir-scrim { background: linear-gradient(270deg, rgba(10,12,28,0.56) 0%, rgba(10,12,28,0.18) 46%, rgba(10,12,28,0) 74%); }
+    .m-kv-tone-light.m-kv-align-top .m-hero-dir-scrim { background: linear-gradient(180deg, rgba(10,12,28,0.56) 0%, rgba(10,12,28,0.18) 46%, rgba(10,12,28,0) 74%); }
+    .m-kv-tone-light.m-kv-align-center .m-hero-dir-scrim { background: radial-gradient(ellipse at center, rgba(10,12,28,0.56) 0%, rgba(10,12,28,0.26) 56%, rgba(10,12,28,0.1) 100%); }
+
+    /* Text Tone Overrides (Dark Text for Bright Samsung KVs vs White Text for Dark KVs) */
+    .m-kv-tone-dark { color: #111111; }
+    .m-kv-tone-dark .m-hero-sub, .m-kv-tone-dark .m-hero-banner-sub { color: #2F3440; opacity: 0.92; }
+    .m-kv-tone-dark .m-hero-pill { background: rgba(255,255,255,0.72); border-color: rgba(17,17,17,0.14); color: #111111; }
+    .m-kv-tone-dark .m-cta-primary { background: #111111; color: #FFFFFF; box-shadow: 0 12px 26px rgba(17,17,17,0.18); }
+
+    .m-kv-tone-light { color: #FFFFFF; }
+    .m-kv-tone-light .m-hero-sub, .m-kv-tone-light .m-hero-banner-sub { color: #FFFFFF; opacity: 0.92; }
+    .m-kv-tone-light .m-hero-pill { background: rgba(255,255,255,0.16); border-color: rgba(255,255,255,0.32); color: #FFFFFF; }
+    .m-kv-tone-light .m-cta-primary { background: #FFFFFF; color: #111111; box-shadow: 0 14px 32px rgba(0,0,0,0.26); }
 
     .m-hero-editorial { padding: 92px 0 84px; }
     .m-hero-center { text-align: center; max-width: 820px; margin: 0 auto 44px; }
@@ -1226,7 +1285,14 @@ export function renderBlueprintToHtml(
       .m-step-title { font-size: 23px; }
       .m-step-desc { font-size: 19px; }
       .m-hero-banner-card, .m-hero-banner-card.m-hero-pos-left { flex-direction: column; padding: 40px 32px; gap: 28px; text-align: center; }
-      .m-hero-banner-card.m-hero-banner-bg { min-height: 380px; padding: 52px 32px; }
+      .m-hero-banner-card.m-hero-seamless { min-height: 460px; padding: 48px 32px; justify-content: flex-start; align-items: center; }
+      .m-hero-banner-card.m-hero-seamless .m-hero-seamless-copy { max-width: 100%; text-align: center; }
+      .m-hero.m-hero-seamless { min-height: 540px; }
+      .m-hero-seamless-inner { min-height: 540px; padding: 56px 40px; align-items: flex-start !important; justify-content: center !important; }
+      .m-hero.m-hero-seamless .m-hero-seamless-copy { max-width: 100%; text-align: center; }
+      .m-blend-for-left, .m-blend-for-right { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 56%; -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.5) 20%, #000 42%, #000 100%); mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.5) 20%, #000 42%, #000 100%); }
+      .m-kv-tone-dark .m-hero-dir-scrim { background: linear-gradient(180deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.22) 48%, rgba(255,255,255,0) 76%) !important; }
+      .m-kv-tone-light .m-hero-dir-scrim { background: linear-gradient(180deg, rgba(10,12,28,0.62) 0%, rgba(10,12,28,0.26) 50%, rgba(10,12,28,0) 78%) !important; }
       .m-hero-banner-copy { text-align: center; }
       .m-hero-banner-title { font-size: 40px; }
       .m-hero-banner-visual, .m-hero-banner-visual-wide { width: 100%; height: 280px; }
@@ -1245,7 +1311,7 @@ export function renderBlueprintToHtml(
 <body>
   <main class="ev-page">
     <div class="ev-boxed-wrap">
-${renderHeroSection(hero, t, images, { kvPlacement, kvImgPos, kvImgFit })}
+${renderHeroSection(hero, t, images, { kvPlacement, kvTextAlign, kvTextTone, kvImgPos, kvImgFit })}
 ${renderLineBanner(blueprint?.lineBanner, hero)}
 ${sectionsHtml}
     </div>
