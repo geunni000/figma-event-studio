@@ -125,10 +125,10 @@ function parseBoxShadow(shadowStr) {
   const nums = cleaned.match(/-?[\d.]+px/g)?.map((n) => parseFloat(n)) || [];
   if (nums.length < 2) return null;
   return {
-    offsetX: nums[0] || 0,
-    offsetY: nums[1] || 0,
-    blur: nums[2] || 0,
-    spread: nums[3] || 0,
+    offsetX: Math.round(nums[0] || 0),
+    offsetY: Math.round(nums[1] || 0),
+    blur: Math.round(nums[2] || 0),
+    spread: Math.round(nums[3] || 0),
     color,
   };
 }
@@ -148,7 +148,7 @@ function getBorderInfo(style) {
   if (uniform) {
     return {
       uniform: true,
-      width: widths[0],
+      width: Math.max(1, Math.round(widths[0])),
       color: colors[0],
       dashed: styles[0] === 'dashed',
     };
@@ -159,7 +159,7 @@ function getBorderInfo(style) {
     if (widths[i] > 0 && styles[i] !== 'none' && colors[i]) {
       sideLines.push({
         side: side.toLowerCase(),
-        width: widths[i],
+        width: Math.max(1, Math.round(widths[i])),
         color: colors[i],
         dashed: styles[i] === 'dashed',
       });
@@ -178,13 +178,21 @@ function getSemanticLayerName(el, canvasWidth = 1920) {
       hero: 'Section / 01. Hero KV',
       'line-banner': 'Section / Line Banner',
       'tds-notice': 'Section / Notice (꼭 확인하세요)',
+      'tds-bottom-nav': 'Bottom Nav',
       'tds-footer': 'Footer',
     };
     if (secMap[sec]) return secMap[sec];
+    if (sec.startsWith('highlight')) return 'Section / Highlight';
+    if (sec.startsWith('showcase')) return 'Section / Showcase';
+    if (sec.startsWith('collection')) return 'Section / Collection';
+    if (sec.startsWith('hub')) return 'Section / Benefit Hub';
+    if (sec.startsWith('shelf')) return 'Section / Promo Shelf';
+    if (sec.startsWith('plan')) return 'Section / Plan Curation';
+    if (sec.startsWith('faq')) return 'Section / FAQ';
     if (sec.startsWith('bento')) return 'Section / Bento Benefits';
     if (sec.startsWith('products')) return 'Section / Products';
     if (sec.startsWith('coupons')) return 'Section / Coupons';
-    if (sec.startsWith('event-bn')) return 'Section / Event Banner';
+    if (sec.startsWith('event-bn') || sec.startsWith('event-banner')) return 'Section / Event Banner';
     if (sec.startsWith('steps')) return 'Section / Steps Guide';
     return `Section / ${sec}`;
   }
@@ -260,9 +268,14 @@ function getSemanticLayerName(el, canvasWidth = 1920) {
 function isNamedStructuralContainer(el) {
   if (el.dataset?.section) return true;
   const cls = typeof el.className === 'string' ? el.className : '';
-  return /\b(ev-inner|tds-event-stage|m-sec-head|m-hero-copy|m-hero-split-grid|m-bento-grid|m-product-grid|m-coupon-grid|m-step-grid|m-bento-card|m-product-card|m-coupon-ticket|m-step-card|m-receipt|m-line-banner|m-event-bn|ev-bento-grid|ev-product-grid|ev-coupon-grid|ev-step-list)\b/.test(
+  return /\b(ev-inner|m-sec-head|m-hero-copy|m-hero-split-grid|m-hero-banner-card|m-bento-grid|m-product-grid|m-coupon-grid|m-step-grid|m-bento-card|m-product-card|m-coupon-ticket|m-step-card|m-receipt|m-line-banner|m-event-bn|m-hl-wrap|m-showcase-grid|m-sc-card|m-col-grid|m-col-card|m-hub-grid|m-hub-main|m-hub-mini|m-shelf-grid|m-shelf-promo|m-mini-prod|m-plan-split|m-plan-main|m-plan-perks|m-faq-item|ev-bento-grid|ev-product-grid|ev-coupon-grid|ev-step-list)\b/.test(
     cls
   );
+}
+
+function isPureLayoutWrapper(el) {
+  const cls = typeof el.className === 'string' ? el.className : '';
+  return /\b(tds-event-stage|ev-boxed-wrap)\b/.test(cls);
 }
 
 function extractTextLines(doc, textNode, rootRect) {
@@ -417,7 +430,7 @@ function buildRichTextNode(el, style, rootRect, doc, win, sectionGroup) {
       }
       const cs = win.getComputedStyle(child);
       const color = parseRgba(cs.color) || parseRgba(style.color) || { r: 0.1, g: 0.1, b: 0.1, a: 1, hex: '#1a1a1a' };
-      const fontSize = Math.round((parseFloat(cs.fontSize) || parseFloat(style.fontSize) || 14) * 10) / 10;
+      const fontSize = Math.round(parseFloat(cs.fontSize) || parseFloat(style.fontSize) || 14);
       const fontWeight = parseInt(cs.fontWeight, 10) || parseInt(style.fontWeight, 10) || 400;
       const raw = (child.textContent || '').replace(/\s+/g, ' ');
       if (!raw) continue;
@@ -478,14 +491,14 @@ function buildRichTextNode(el, style, rootRect, doc, win, sectionGroup) {
     text: fullText,
     lines: allLines,
     segments: trimmedSegments,
-    x: Math.round(minX * 10) / 10,
-    y: Math.round(minY * 10) / 10,
-    width: Math.round((maxX - minX) * 10) / 10,
-    height: Math.round((maxY - minY) * 10) / 10,
-    fontSize: Math.round(fontSize * 10) / 10,
+    x: Math.round(minX),
+    y: Math.round(minY),
+    width: Math.max(1, Math.round(maxX - minX)),
+    height: Math.max(1, Math.round(maxY - minY)),
+    fontSize: Math.max(10, Math.round(fontSize)),
     fontWeight,
-    lineHeight: Math.round(lineHeightPx * 10) / 10,
-    letterSpacing: Math.round(letterSpacing * 100) / 100,
+    lineHeight: Math.max(12, Math.round(lineHeightPx)),
+    letterSpacing: Math.round(letterSpacing),
     textAlign: style.textAlign || 'left',
     color: textColor,
     strikethrough: strike,
@@ -499,7 +512,8 @@ function hasVisualBox(node) {
 }
 
 /**
- * 불필요한 1-자식 투명 래퍼 div 정리 (피그마 레이어 트리 깊이 최소화)
+ * 불필요한 투명 래퍼 div 및 tds-event-stage / ev-boxed-wrap 중간 포장 제거
+ * -> 모든 Section이 루트 Frame 바로 아래에 깔끔하게 정렬됨
  */
 function pruneTree(node, isRoot = false) {
   if (!node || node.kind !== 'FRAME') return node;
@@ -507,9 +521,19 @@ function pruneTree(node, isRoot = false) {
   const nextChildren = [];
   for (const child of node.children || []) {
     const pruned = pruneTree(child, false);
-    if (pruned) nextChildren.push(pruned);
+    if (!pruned) continue;
+    if (Array.isArray(pruned)) {
+      nextChildren.push(...pruned);
+    } else {
+      nextChildren.push(pruned);
+    }
   }
   node.children = nextChildren;
+
+  // tds-event-stage / ev-boxed-wrap 같은 순수 레이아웃 래퍼는 자식 섹션들을 바로 상위로 승격
+  if (!isRoot && node.isPureWrapper && node.children.length > 0) {
+    return node.children;
+  }
 
   if (!isRoot && !hasVisualBox(node) && !node.keepContainer) {
     if (node.children.length === 0) return null;
@@ -713,10 +737,10 @@ function inferAutoLayout(node) {
         kind: 'FRAME',
         group: node.group,
         name: `Row ${rIdx + 1}`,
-        x: Math.round(rx * 10) / 10,
-        y: Math.round(ry * 10) / 10,
-        width: Math.round((rRight - rx) * 10) / 10,
-        height: Math.round((rBottom - ry) * 10) / 10,
+        x: Math.round(rx),
+        y: Math.round(ry),
+        width: Math.max(1, Math.round(rRight - rx)),
+        height: Math.max(1, Math.round(rBottom - ry)),
         radius: 0,
         opacity: 1,
         clipsContent: false,
@@ -829,13 +853,13 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
     if (rect.width < 0.5 || rect.height < 0.5) return null;
 
     const nextGroup = el.dataset?.section || sectionGroup;
-    const x = Math.round((rect.left - rootRect.left) * 10) / 10;
-    const y = Math.round((rect.top - rootRect.top) * 10) / 10;
-    const w = Math.round(rect.width * 10) / 10;
-    const h = Math.round(rect.height * 10) / 10;
+    const x = Math.round(rect.left - rootRect.left);
+    const y = Math.round(rect.top - rootRect.top);
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
     const opacity = parseFloat(style.opacity);
     const safeOpacity = isNaN(opacity) ? 1 : opacity;
-    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2);
+    const radius = Math.round(Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2));
     const isAbsolute = !isRoot && (style.position === 'absolute' || style.position === 'fixed');
 
     // 인라인 SVG 일러스트/아이콘
@@ -870,7 +894,7 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
         y,
         width: w,
         height: h,
-        radius: Math.round(effectiveRadius * 10) / 10,
+        radius: Math.round(effectiveRadius),
         opacity: safeOpacity,
         isAbsolute,
         src: el.src,
@@ -902,7 +926,7 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
         y,
         width: w,
         height: h,
-        radius: Math.round(radius * 10) / 10,
+        radius,
         opacity: safeOpacity,
         fill: bgColor,
         gradient,
@@ -946,14 +970,14 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
             name: lines[0].text.slice(0, 28),
             text: lines.map((l) => l.text).join('\n'),
             lines,
-            x: Math.round(minX * 10) / 10,
-            y: Math.round(minY * 10) / 10,
-            width: Math.round((maxX - minX) * 10) / 10,
-            height: Math.round((maxY - minY) * 10) / 10,
-            fontSize: Math.round(fontSize * 10) / 10,
+            x: Math.round(minX),
+            y: Math.round(minY),
+            width: Math.max(1, Math.round(maxX - minX)),
+            height: Math.max(1, Math.round(maxY - minY)),
+            fontSize: Math.max(10, Math.round(fontSize)),
             fontWeight,
-            lineHeight: Math.round(lineHeightPx * 10) / 10,
-            letterSpacing: Math.round(letterSpacing * 100) / 100,
+            lineHeight: Math.max(12, Math.round(lineHeightPx)),
+            letterSpacing: Math.round(letterSpacing),
             textAlign,
             color: textColor,
             strikethrough: strike,
@@ -977,11 +1001,12 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
       group: nextGroup,
       name: isRoot ? frameName : getSemanticLayerName(el, width),
       keepContainer: isRoot || isNamedStructuralContainer(el),
+      isPureWrapper: !isRoot && isPureLayoutWrapper(el),
       x: isRoot ? 0 : x,
       y: isRoot ? 0 : y,
       width: isRoot ? width : w,
       height: isRoot ? height : h,
-      radius: Math.round(radius * 10) / 10,
+      radius,
       opacity: safeOpacity,
       clipsContent: isRoot ? true : overflowHidden,
       isAbsolute,
@@ -1129,11 +1154,12 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
       filterAttr = ` filter="url(#${fid})"`;
     }
 
-    const rxAttr = n.radius > 0 ? ` rx="${n.radius}" ry="${n.radius}"` : '';
-    const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+    const rx = Math.round(n.radius || 0);
+    const rxAttr = rx > 0 ? ` rx="${rx}" ry="${rx}"` : '';
+    const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${Math.round(n.opacity * 100) / 100}"` : '';
 
     body.push(
-      `${indent}<rect id="${escapeXml(idOverride || n.name)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
+      `${indent}<rect id="${escapeXml(idOverride || n.name)}" x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="${Math.max(1, Math.round(n.width))}" height="${Math.max(1, Math.round(n.height))}"${rxAttr} fill="${fillAttr}"${fillOpacityAttr}${strokeAttrs}${filterAttr}${opAttr} />`
     );
 
     if (n.border && !n.border.uniform && n.border.sides) {
@@ -1169,40 +1195,104 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
       emitRectBox(n, indent);
     } else if (n.kind === 'TEXT') {
       const fontFamily = 'Pretendard, Apple SD Gothic Neo, Noto Sans KR, sans-serif';
-      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${Math.round(n.opacity * 100) / 100}"` : '';
       const decoAttr = n.strikethrough ? ' text-decoration="line-through"' : '';
-      const lsAttr = n.letterSpacing ? ` letter-spacing="${n.letterSpacing}"` : '';
+      const lsVal = Math.round(n.letterSpacing || 0);
+      const lsAttr = lsVal ? ` letter-spacing="${lsVal}"` : '';
 
+      // 같은 줄(Y좌표 동일)의 투톤 텍스트 조각들을 <tspan>으로 1개의 <text> 레이어로 통합 (소수점 없는 정수 좌표)
+      const groupedRows = [];
       for (const line of n.lines || []) {
-        const lineFs = line.fontSize || n.fontSize;
-        const lineFw = line.fontWeight || n.fontWeight;
-        const lineColor = line.color || n.color;
-        const baselineY = Math.round((line.y + lineFs * 0.86) * 10) / 10;
+        const lineFs = Math.max(10, Math.round(line.fontSize || n.fontSize));
+        const row = groupedRows.find((r) => Math.abs(r.y - line.y) <= Math.max(6, lineFs * 0.45));
+        if (row) {
+          row.items.push(line);
+        } else {
+          groupedRows.push({ y: line.y, fs: lineFs, items: [line] });
+        }
+      }
+
+      if (groupedRows.length === 1) {
+        const row = groupedRows[0];
+        row.items.sort((a, b) => a.x - b.x);
+        const startX = Math.round(row.items[0].x);
+        const baselineY = Math.round(row.y + row.fs * 0.86);
+        const baseColor = row.items[0].color || n.color;
+        if (row.items.length === 1) {
+          const it = row.items[0];
+          const fw = it.fontWeight || n.fontWeight;
+          body.push(
+            `${indent}<text id="${escapeXml(n.name)}" x="${startX}" y="${baselineY}" fill="${baseColor.hex}"${
+              baseColor.a < 0.999 ? ` fill-opacity="${Math.round(baseColor.a * 100) / 100}"` : ''
+            } font-family="${fontFamily}" font-size="${row.fs}" font-weight="${fw}"${lsAttr}${decoAttr}${opAttr}>${escapeXml(
+              it.text
+            )}</text>`
+          );
+        } else {
+          const spans = row.items
+            .map((it, idx) => {
+              const c = it.color || n.color;
+              const fw = it.fontWeight || n.fontWeight;
+              const fs = Math.max(10, Math.round(it.fontSize || n.fontSize));
+              const prefixSpace = idx > 0 && !it.text.startsWith(' ') ? ' ' : '';
+              return `<tspan fill="${c.hex}" font-size="${fs}" font-weight="${fw}">${escapeXml(prefixSpace + it.text)}</tspan>`;
+            })
+            .join('');
+          body.push(
+            `${indent}<text id="${escapeXml(n.name)}" x="${startX}" y="${baselineY}" font-family="${fontFamily}" font-size="${row.fs}" font-weight="${n.fontWeight}"${lsAttr}${decoAttr}${opAttr}>${spans}</text>`
+          );
+        }
+      } else if (groupedRows.length > 1) {
+        // 여러 줄 텍스트도 하나의 <text> 안에 <tspan x="..." dy="...">로 묶어 단일 텍스트 레이어 유지!
+        groupedRows.sort((a, b) => a.y - b.y);
+        const baseX = Math.round(Math.min(...groupedRows.map((r) => Math.min(...r.items.map((i) => i.x)))));
+        const firstY = Math.round(groupedRows[0].y + groupedRows[0].fs * 0.86);
+        const tspans = groupedRows
+          .map((row, rIdx) => {
+            row.items.sort((a, b) => a.x - b.x);
+            const rowX = Math.round(row.items[0].x);
+            const rowY = Math.round(row.y + row.fs * 0.86);
+            return row.items
+              .map((it, iIdx) => {
+                const c = it.color || n.color;
+                const fw = it.fontWeight || n.fontWeight;
+                const fs = Math.max(10, Math.round(it.fontSize || n.fontSize));
+                const posAttrs = iIdx === 0 ? ` x="${rowX}"${rIdx > 0 ? ` y="${rowY}"` : ''}` : '';
+                const sp = iIdx > 0 && !it.text.startsWith(' ') ? ' ' : '';
+                return `<tspan${posAttrs} fill="${c.hex}" font-size="${fs}" font-weight="${fw}">${escapeXml(sp + it.text)}</tspan>`;
+              })
+              .join('');
+          })
+          .join('');
         body.push(
-          `${indent}<text x="${Math.round(line.x * 10) / 10}" y="${baselineY}" fill="${lineColor.hex}"${
-            lineColor.a < 0.999 ? ` fill-opacity="${lineColor.a}"` : ''
-          } font-family="${fontFamily}" font-size="${lineFs}" font-weight="${lineFw}"${lsAttr}${decoAttr}${opAttr}>${escapeXml(
-            line.text
-          )}</text>`
+          `${indent}<text id="${escapeXml(n.name)}" x="${baseX}" y="${firstY}" font-family="${fontFamily}" font-size="${Math.max(
+            10,
+            Math.round(n.fontSize)
+          )}" font-weight="${n.fontWeight}"${lsAttr}${decoAttr}${opAttr}>${tspans}</text>`
         );
       }
     } else if (n.kind === 'IMAGE' && n.src) {
-      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${n.opacity}"` : '';
+      const opAttr = n.opacity !== undefined && n.opacity < 0.999 ? ` opacity="${Math.round(n.opacity * 100) / 100}"` : '';
+      const ix = Math.round(n.x);
+      const iy = Math.round(n.y);
+      const iw = Math.max(1, Math.round(n.width));
+      const ih = Math.max(1, Math.round(n.height));
+      const ir = Math.round(n.radius || 0);
       let clipAttr = '';
-      if (n.radius > 0) {
+      if (ir > 0) {
         const cid = `${idPrefix}clip_${++gradCounter}`;
         defs.push(
-          `    <clipPath id="${cid}"><rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.radius}" ry="${n.radius}" /></clipPath>`
+          `    <clipPath id="${cid}"><rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="${ir}" ry="${ir}" /></clipPath>`
         );
         clipAttr = ` clip-path="url(#${cid})"`;
       }
       body.push(
-        `${indent}<image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
+        `${indent}<image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
       );
     } else if (n.kind === 'SVG' && n.svgMarkup) {
       const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
         const cleaned = attrs.replace(/\b(?:x|y|width|height)\s*=\s*["'][^"']*["']/gi, '').trim();
-        return `<svg x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" ${cleaned}>`;
+        return `<svg x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="${Math.max(1, Math.round(n.width))}" height="${Math.max(1, Math.round(n.height))}" ${cleaned}>`;
       });
       body.push(`${indent}<g id="${escapeXml(n.name)}">${cleanInnerSvg}</g>`);
     }
@@ -1231,7 +1321,16 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
       }
 
       body.push(`${indent}<g id="${escapeXml(node.name)}">`);
-      if (hasBox) {
+      const isRedundantCanvasWhiteBg =
+        hasBox &&
+        !node.gradient &&
+        !node.border &&
+        !node.shadow &&
+        !node.radius &&
+        node.fill &&
+        node.fill.a >= 0.99 &&
+        node.fill.hex?.toLowerCase() === scene.background?.hex?.toLowerCase();
+      if (hasBox && !isRedundantCanvasWhiteBg) {
         emitRectBox(node, `${indent}  `, `${node.name} / BG`);
       }
       for (const child of kids) {
