@@ -597,8 +597,18 @@ export function buildTdsStickyHtml({
   </div>`;
 }
 
-export function buildTdsNoticeHtml({ specText, isMobile = false }) {
-  const groups = extractNoticeGroupsFromSpec(specText);
+export function buildTdsNoticeHtml({ specText, isMobile = false, customNoticeGroups = null }) {
+  const normalizedCustom = Array.isArray(customNoticeGroups)
+    ? customNoticeGroups
+        .map((g) => ({
+          title: String(g?.title || '').replace(/^[ㆍ·•]\s*/, '').trim(),
+          items: Array.isArray(g?.items)
+            ? g.items.map((it) => String(it || '').replace(/^[-•*ㆍ]\s*/, '').trim()).filter(Boolean)
+            : [],
+        }))
+        .filter((g) => g.title || g.items.length > 0)
+    : [];
+  const groups = normalizedCustom.length > 0 ? normalizedCustom : extractNoticeGroupsFromSpec(specText);
   const iconSize = isMobile ? 52 : 50;
   const chevW = isMobile ? 28 : 30;
   const chevH = isMobile ? 18 : 22;
@@ -607,8 +617,8 @@ export function buildTdsNoticeHtml({ specText, isMobile = false }) {
     .map(
       (g, idx) => `
         <li class="tds-arc-item${idx === 0 ? ' on' : ''}">
-          <button type="button" class="tds-arc-q" onclick="this.parentElement.classList.toggle('on')">
-            <span class="tds-arc-q-text">ㆍ${escapeHtml(g.title)}</span>
+          <button type="button" class="tds-arc-q" onclick="if(!this.closest('[data-studio-inline-edit]'))this.parentElement.classList.toggle('on')">
+            <span class="tds-arc-q-text">ㆍ${escapeHtml(g.title || '유의 사항')}</span>
             ${chevronSvg(chevW, chevH)}
           </button>
           <div class="tds-arc-a">
@@ -623,7 +633,7 @@ export function buildTdsNoticeHtml({ specText, isMobile = false }) {
   return `
   <section class="tds-notice-section" data-section="tds-notice">
     <div class="tds-notice-card">
-      <div class="tds-notice-head">
+      <div class="tds-notice-head" data-notice-fixed="1">
         ${noticeIconSvg(iconSize)}
         <h3 class="tds-notice-head-title">꼭 확인하세요!</h3>
       </div>
@@ -758,6 +768,7 @@ export function composeWithTdsComponents(
     includeFooter = true,
     includeSticky = true,
     stickyStyle = 'split',
+    customNoticeGroups = null,
   } = {}
 ) {
   if (!rawHtml || typeof rawHtml !== 'string') return rawHtml;
@@ -826,7 +837,9 @@ export function composeWithTdsComponents(
     );
   }
   if (includeNotice) {
-    bottomBlocks.push(`<!--TDS_NOTICE_START-->${buildTdsNoticeHtml({ specText, isMobile })}<!--TDS_NOTICE_END-->`);
+    bottomBlocks.push(
+      `<!--TDS_NOTICE_START-->${buildTdsNoticeHtml({ specText, isMobile, customNoticeGroups })}<!--TDS_NOTICE_END-->`
+    );
   }
   if (includeFooter) {
     bottomBlocks.push(`<!--TDS_FOOTER_START-->${buildTdsFooterHtml({ isMobile })}<!--TDS_FOOTER_END-->`);

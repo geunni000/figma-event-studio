@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=19';
-import { renderBlueprintToHtml } from './module-renderer.js?v=19';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=21';
+import { renderBlueprintToHtml } from './module-renderer.js?v=21';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -779,4 +779,109 @@ export async function callAiClientDirect({
     html,
     engine: provider,
   };
+}
+
+export async function refineNoticeGroupsDirect({
+  provider = 'local',
+  apiKey = '',
+  model = '',
+  currentGroups = [],
+  specText = '',
+  instruction = '',
+}) {
+  const safeGroups = Array.isArray(currentGroups) ? currentGroups : [];
+  if (provider === 'local' || !apiKey) {
+    const trimmed = String(instruction || '').trim();
+    if (!trimmed) return { groups: safeGroups };
+    const next = JSON.parse(JSON.stringify(safeGroups));
+    if (next.length === 0) {
+      next.push({ title: '프로모션 유의 사항', items: [trimmed] });
+    } else if (/추가|넣어/i.test(trimmed)) {
+      const cleaned = trimmed.replace(/(항목|문구|내용)?\s*(추가해줘|추가해|추가|넣어줘|넣어)$/i, '').trim() || trimmed;
+      next[0].items.push(cleaned);
+    } else {
+      next[0].items.push(trimmed);
+    }
+    return { groups: next };
+  }
+
+  const systemPrompt = `당신은 SK텔레콤 T 다이렉트샵 기획전 유의사항(꼭 확인하세요!) 편집 전문가입니다.
+규칙:
+1. 상단 타이틀 "꼭 확인하세요!"는 고정이며 반환 데이터에 포함하지 않습니다.
+2. 오직 아코디언 탭 목록(groups)만 수정 요청에 맞게 업데이트하세요.
+3. 반드시 순수 JSON만 반환하세요: {"groups":[{"title":"아코디언 탭 제목","items":["항목 문구 1","항목 문구 2"]}]}`;
+
+  const userPrompt = `[현재 유의사항 탭 목록]
+${JSON.stringify({ groups: safeGroups }, null, 2)}
+
+[수정 요청]
+${instruction}
+
+[참고 기획서]
+${String(specText || '').slice(0, 6000)}
+
+위 수정 요청을 반영한 최신 JSON만 반환하세요.`;
+
+  let text = '';
+  if (provider === 'gemini') {
+    const m = model && !/^gpt-|^claude-/i.test(model) ? model : 'gemini-2.5-flash';
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 4000, responseMimeType: 'application/json' },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`Gemini API 오류 (${res.status})`);
+    const d = await res.json();
+    text = d.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  } else if (provider === 'openai') {
+    const m = model && !/^gemini-|^claude-/i.test(model) ? model : 'gpt-4.1';
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: m,
+        temperature: 0.4,
+        max_tokens: 4000,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) throw new Error(`OpenAI API 오류 (${res.status})`);
+    const d = await res.json();
+    text = d.choices?.[0]?.message?.content || '';
+  } else if (provider === 'anthropic') {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: model || 'claude-sonnet-4-20250514',
+        max_tokens: 4000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+      }),
+    });
+    if (!res.ok) throw new Error(`Anthropic API 오류 (${res.status})`);
+    const d = await res.json();
+    text = d.content?.map((c) => c.text || '').join('') || '';
+  }
+
+  const parsed = extractJson(text);
+  const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
+  if (!groups.length) throw new Error('AI가 수정된 유의사항 항목을 반환하지 못했습니다.');
+  return { groups };
 }

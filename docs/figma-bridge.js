@@ -866,6 +866,8 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
 
     // 인라인 SVG 일러스트/아이콘
     if (tag === 'svg') {
+      const computedHex = parseRgba(style.color)?.hex || '#111111';
+      const resolvedSvgMarkup = el.outerHTML.replace(/currentColor/gi, computedHex);
       const svgNode = {
         kind: 'SVG',
         group: nextGroup,
@@ -876,7 +878,7 @@ export function extractSceneGraph(iframe, frameName = 'AI Event Promotion Page')
         height: h,
         opacity: safeOpacity,
         isAbsolute,
-        svgMarkup: el.outerHTML,
+        svgMarkup: resolvedSvgMarkup,
       };
       flatNodes.push(svgNode);
       return svgNode;
@@ -1184,7 +1186,7 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
           y2 = n.y + n.height;
         }
         body.push(
-          `${indent}<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${s.color.hex}" stroke-width="${s.width}"${
+          `${indent}<line x1="${Math.round(x1)}" y1="${Math.round(y1)}" x2="${Math.round(x2)}" y2="${Math.round(y2)}" stroke="${s.color.hex}" stroke-width="${s.width}"${
             s.dashed ? ' stroke-dasharray="6 4"' : ''
           } />`
         );
@@ -1289,12 +1291,15 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
         clipAttr = ` clip-path="url(#${cid})"`;
       }
       body.push(
-        `${indent}<image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
+        `${indent}<image id="${escapeXml(n.name)}" href="${escapeXml(n.src)}" xlink:href="${escapeXml(n.src)}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" preserveAspectRatio="xMidYMid slice"${clipAttr}${opAttr} />`
       );
     } else if (n.kind === 'SVG' && n.svgMarkup) {
       const cleanInnerSvg = n.svgMarkup.replace(/<svg\b([^>]*)>/i, (_, attrs) => {
-        const cleaned = attrs.replace(/\b(?:x|y|width|height)\s*=\s*["'][^"']*["']/gi, '').trim();
-        return `<svg x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="${Math.max(1, Math.round(n.width))}" height="${Math.max(1, Math.round(n.height))}" ${cleaned}>`;
+        const cleaned = attrs
+          .replace(/(^|\s)(?:x|y|width|height|class|aria-hidden|aria-label|onclick)\s*=\s*["'][^"']*["']/gi, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        return `<svg x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="${Math.max(1, Math.round(n.width))}" height="${Math.max(1, Math.round(n.height))}"${cleaned ? ` ${cleaned}` : ''}>`;
       });
       body.push(`${indent}<g id="${escapeXml(n.name)}">${cleanInnerSvg}</g>`);
     }
@@ -1369,8 +1374,7 @@ function buildSceneInnerSvg(scene, idPrefix = '') {
 
 export function buildFigmaSvg(scene) {
   const { defs, body } = buildSceneInnerSvg(scene, '');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${scene.width}" height="${scene.height}" viewBox="0 0 ${scene.width} ${scene.height}">
   <defs>
 ${defs.join('\n')}
   </defs>
@@ -1388,8 +1392,7 @@ export function buildCombinedPcMoFigmaSvg(pcScene, moScene, gap = 120) {
   const totalH = Math.max(pcScene.height, moScene.height);
   const moOffsetX = pcScene.width + gap;
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">
   <defs>
 ${[...pcPart.defs, ...moPart.defs].join('\n')}
   </defs>

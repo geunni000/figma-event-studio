@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=19';
+} from './figma-bridge.js?v=21';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -12,9 +12,10 @@ import {
   testFigmaTokenDirect,
   callAiClientDirect,
   generateAiImageDirect,
-} from './client-engine.js?v=19';
-import { composeWithTdsComponents } from './tds-components.js?v=19';
-import { renderBlueprintToHtml } from './module-renderer.js?v=19';
+  refineNoticeGroupsDirect,
+} from './client-engine.js?v=21';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=21';
+import { renderBlueprintToHtml } from './module-renderer.js?v=21';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -34,6 +35,7 @@ const state = {
   includeFooter: true,
   includeSticky: true,
   stickyStyle: 'split',
+  customNoticeGroups: null,
   generateAiImages: true,
   referenceImageDataUrl: null,
   lockColorPalette: false,
@@ -98,6 +100,7 @@ function getCurrentProjectSnapshot() {
     includeFooter: state.includeFooter,
     includeSticky: state.includeSticky,
     stickyStyle: state.stickyStyle,
+    customNoticeGroups: state.customNoticeGroups,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
@@ -136,6 +139,7 @@ function applyProjectSnapshot(snap, silent = false) {
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.includeSticky = snap.includeSticky !== undefined ? snap.includeSticky : true;
   state.stickyStyle = snap.stickyStyle || 'split';
+  state.customNoticeGroups = Array.isArray(snap.customNoticeGroups) ? snap.customNoticeGroups : null;
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
   state.currentBlueprint = snap.blueprint || null;
@@ -408,6 +412,7 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
+        customNoticeGroups: state.customNoticeGroups,
       });
 
   const moHtml = skipCompose
@@ -422,6 +427,7 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
+        customNoticeGroups: state.customNoticeGroups,
       });
 
   if (!skipCompose) {
@@ -516,6 +522,9 @@ function parseSectionDescriptor(el) {
   if (key === 'line-banner') {
     return { key, index: 'line-banner', label: `띠배너 · ${rawHeading || '라인 배너'}` };
   }
+  if (key === 'tds-notice') {
+    return { key, index: 'tds-notice', label: '유의사항 (꼭 확인하세요! 고정)' };
+  }
   const idxMatch = key.match(/-(\d+)$/);
   const idx = idxMatch ? Number(idxMatch[1]) : null;
   const prefix = idx !== null ? `섹션 ${idx + 1}` : key;
@@ -565,7 +574,10 @@ function updateSelectedSectionUi() {
   bar.classList.remove('hidden');
   if (lbl) lbl.textContent = state.selectedSection.label;
   if (input) {
-    input.placeholder = `[${state.selectedSection.label}] 영역 수정 지시 입력 (예: 배경색 변경, 3열로 변경)`;
+    input.placeholder =
+      state.selectedSection.index === 'tds-notice'
+        ? `[유의사항] 수정 지시 입력 (예: 문구 간결하게 정리, 경품 지급 안내 탭 추가 · '꼭 확인하세요!' 고정)`
+        : `[${state.selectedSection.label}] 영역 수정 지시 입력 (예: 배경색 변경, 3열로 변경)`;
   }
   if (inlineBtn) {
     inlineBtn.textContent = state.inlineEditActive ? '✅ 편집 내용 저장' : '✏️ 텍스트·스타일 직접 편집';
@@ -576,12 +588,13 @@ function updateSelectedSectionUi() {
     styleBar.classList.toggle('hidden', !state.inlineEditActive);
   }
 
+  const isNotice = state.selectedSection.index === 'tds-notice';
   const isSectionIdx = typeof state.selectedSection.index === 'number';
   const totalSecs = state.currentBlueprint?.sections?.length || 0;
-  const canDomMove = state.selectedSection.index !== 'hero' && state.selectedSection.index !== 'line-banner';
-  if (upBtn) upBtn.disabled = totalSecs ? !isSectionIdx || state.selectedSection.index <= 0 : !canDomMove;
-  if (downBtn) downBtn.disabled = totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove;
-  if (delBtn) delBtn.disabled = state.selectedSection.index === 'hero';
+  const canDomMove = !isNotice && state.selectedSection.index !== 'hero' && state.selectedSection.index !== 'line-banner';
+  if (upBtn) upBtn.disabled = isNotice || (totalSecs ? !isSectionIdx || state.selectedSection.index <= 0 : !canDomMove);
+  if (downBtn) downBtn.disabled = isNotice || (totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove);
+  if (delBtn) delBtn.disabled = isNotice || state.selectedSection.index === 'hero';
   syncSelectionHighlight();
 }
 
@@ -646,7 +659,7 @@ function attachCanvasSectionPicker(iframe) {
       return;
     }
     const sec = e.target?.closest?.('[data-section]');
-    if (!sec || /^tds-(gnb|event-title|notice|bottom-nav|footer|sticky|floating)$/.test(sec.dataset.section || '')) {
+    if (!sec || /^tds-(gnb|event-title|bottom-nav|footer|sticky|floating)$/.test(sec.dataset.section || '')) {
       clearHover();
       return;
     }
@@ -674,8 +687,8 @@ function attachCanvasSectionPicker(iframe) {
       const sec = e.target?.closest?.('[data-section]');
       if (!sec) return;
       const key = sec.dataset.section || '';
-      if (/^tds-(gnb|event-title|notice|bottom-nav|footer|sticky|floating)$/.test(key)) {
-        showToast('GNB · 유의사항 · Footer · 스티키 버튼은 좌측 [TDS 공식 컴포넌트]에서 ON/OFF 할 수 있습니다.');
+      if (/^tds-(gnb|event-title|bottom-nav|footer|sticky|floating)$/.test(key)) {
+        showToast('GNB · Footer · 스티키 버튼은 좌측 [TDS 공식 컴포넌트]에서 ON/OFF 할 수 있습니다.');
         return;
       }
       e.preventDefault();
@@ -689,13 +702,49 @@ function attachCanvasSectionPicker(iframe) {
   syncSelectionHighlight();
 }
 
+function extractEditedNoticeGroupsFromDoc(doc) {
+  const noticeSec = doc?.querySelector('[data-section="tds-notice"]');
+  if (!noticeSec) return null;
+  const items = Array.from(noticeSec.querySelectorAll('.tds-arc-item'));
+  if (!items.length) return null;
+  const groups = items
+    .map((li) => {
+      const titleEl = li.querySelector('.tds-arc-q-text');
+      const title = (titleEl?.textContent || '').replace(/^[ㆍ·•]\s*/, '').trim();
+      const bulletItems = [];
+      li.querySelectorAll('.tds-dlist li').forEach((b) => {
+        const lines = (b.innerText || b.textContent || '')
+          .split(/\r?\n/)
+          .map((s) => s.replace(/^[-•*ㆍ]\s*/, '').trim())
+          .filter(Boolean);
+        bulletItems.push(...lines);
+      });
+      return { title, items: bulletItems };
+    })
+    .filter((g) => g.title || g.items.length > 0);
+  return groups.length > 0 ? groups : null;
+}
+
 function commitInlineTextEdits(showFeedback = true) {
   const ifr = getActiveIframe();
   const doc = ifr?.contentDocument;
+  const wasEditingNotice =
+    state.selectedSection?.key === 'tds-notice' ||
+    Boolean(doc?.querySelector('[data-section="tds-notice"][data-studio-inline-edit]'));
   state.inlineEditActive = false;
 
   if (doc) {
+    if (wasEditingNotice) {
+      const editedGroups = extractEditedNoticeGroupsFromDoc(doc);
+      if (editedGroups) {
+        state.customNoticeGroups = editedGroups;
+      }
+    }
+
     doc.querySelectorAll('[contenteditable="true"]').forEach((el) => el.removeAttribute('contenteditable'));
+    doc.querySelectorAll('[data-studio-ui="1"]').forEach((el) => {
+      if (el.id !== 'studio-picker-style' && el.id !== 'studioHoverTag') el.remove();
+    });
     doc.querySelectorAll('[data-studio-selected],[data-studio-hover],[data-studio-inline-edit]').forEach((el) => {
       el.removeAttribute('data-studio-selected');
       el.removeAttribute('data-studio-hover');
@@ -709,6 +758,7 @@ function commitInlineTextEdits(showFeedback = true) {
     serialized = serialized
       .replace(/<!--TDS_SHELL_STYLE_START-->[\s\S]*?<!--TDS_SHELL_STYLE_END-->/g, '')
       .replace(/<!--TDS_GNB_START-->[\s\S]*?<!--TDS_GNB_END-->/g, '')
+      .replace(/<!--TDS_STICKY_START-->[\s\S]*?<!--TDS_STICKY_END-->/g, '')
       .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
       .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '')
       .replace(/<!--TDS_STAGE_OPEN--><div class="tds-event-stage[^"]*">/g, '')
@@ -716,7 +766,11 @@ function commitInlineTextEdits(showFeedback = true) {
     state.rawBodyHtml = serialized;
     renderHtmlInPreview(serialized);
     if (showFeedback) {
-      showToast('✅ 직접 수정한 텍스트가 PC·MO 및 Figma 복사에 반영되었습니다!');
+      showToast(
+        wasEditingNotice
+          ? '✅ 유의사항 수정 내용이 PC·MO 및 Figma 복사에 반영되었습니다! (꼭 확인하세요! 고정 유지)'
+          : '✅ 직접 수정한 텍스트가 PC·MO 및 Figma 복사에 반영되었습니다!'
+      );
     }
   }
   updateSelectedSectionUi();
@@ -764,14 +818,73 @@ function toggleInlineTextEdit() {
 
   state.inlineEditActive = true;
   state.activeInlineEl = target;
-  target.querySelectorAll('h1, h2, h3, h4, p, span, a, li, strong, button, div').forEach((el) => {
-    const hasDirectText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
-    if (hasDirectText) {
+  const isNotice = state.selectedSection.key === 'tds-notice';
+
+  if (isNotice) {
+    // 모든 아코디언을 열어 편집 가능하게 표시하되, '꼭 확인하세요!'(.tds-notice-head)는 고정
+    target.querySelectorAll('.tds-arc-item').forEach((item) => item.classList.add('on'));
+    target.querySelectorAll('.tds-arc-q-text, .tds-dlist li').forEach((el) => {
+      if (el.closest('[data-notice-fixed="1"], .tds-notice-head')) return;
       el.setAttribute('contenteditable', 'true');
+    });
+
+    const addItemBtnStyle =
+      'margin-top:12px;padding:6px 12px;border:1px dashed #3617CE;border-radius:8px;background:#F4F1FF;color:#3617CE;font:700 13px/1 Pretendard,sans-serif;cursor:pointer;';
+    target.querySelectorAll('.tds-arc-a').forEach((panel) => {
+      const addBtn = doc.createElement('button');
+      addBtn.type = 'button';
+      addBtn.setAttribute('data-studio-ui', '1');
+      addBtn.style.cssText = addItemBtnStyle;
+      addBtn.textContent = '+ 유의사항 항목 추가';
+      addBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const ul = panel.querySelector('.tds-dlist');
+        if (!ul) return;
+        const li = doc.createElement('li');
+        li.setAttribute('contenteditable', 'true');
+        li.textContent = '새 유의사항 내용을 입력하세요.';
+        ul.appendChild(li);
+        li.focus();
+      });
+      panel.appendChild(addBtn);
+    });
+
+    const arcList = target.querySelector('.tds-arc-list');
+    if (arcList) {
+      const addTabBtn = doc.createElement('button');
+      addTabBtn.type = 'button';
+      addTabBtn.setAttribute('data-studio-ui', '1');
+      addTabBtn.style.cssText =
+        'margin-top:16px;padding:10px 16px;border:1.5px dashed #3617CE;border-radius:10px;background:#F4F1FF;color:#3617CE;font:700 14px/1 Pretendard,sans-serif;cursor:pointer;display:inline-block;';
+      addTabBtn.textContent = '+ 유의사항 탭 추가';
+      addTabBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const li = doc.createElement('li');
+        li.className = 'tds-arc-item on';
+        li.innerHTML = `<button type="button" class="tds-arc-q"><span class="tds-arc-q-text" contenteditable="true">ㆍ새 유의 사항 탭</span></button><div class="tds-arc-a"><ul class="tds-dlist"><li contenteditable="true">새 유의사항 내용을 입력하세요.</li></ul></div>`;
+        arcList.appendChild(li);
+        li.querySelector('.tds-arc-q-text')?.focus();
+      });
+      arcList.after(addTabBtn);
     }
-  });
+  } else {
+    target.querySelectorAll('h1, h2, h3, h4, p, span, a, li, strong, button, div').forEach((el) => {
+      if (el.closest('[data-notice-fixed="1"], .tds-notice-head')) return;
+      const hasDirectText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 0);
+      if (hasDirectText) {
+        el.setAttribute('contenteditable', 'true');
+      }
+    });
+  }
+
   const onSelectInlineEl = (e) => {
     if (!state.inlineEditActive) return;
+    if (e.target.closest?.('[data-notice-fixed="1"], .tds-notice-head')) {
+      showToast('🔒 "꼭 확인하세요!" 타이틀은 TDS 고정 영역입니다. 아래 탭 제목과 내용을 수정해주세요.', 2600);
+      return;
+    }
     if (e.target.tagName === 'A' || e.target.tagName === 'BUTTON') {
       e.preventDefault();
     }
@@ -779,9 +892,16 @@ function toggleInlineTextEdit() {
   };
   target.addEventListener('mousedown', onSelectInlineEl);
   target.addEventListener('focusin', onSelectInlineEl);
-  setActiveInlineElement(target.querySelector('h1, h2, h3') || target);
+  setActiveInlineElement(
+    isNotice ? target.querySelector('.tds-arc-q-text') || target : target.querySelector('h1, h2, h3') || target
+  );
   updateSelectedSectionUi();
-  showToast('✏️ 직접 편집 ON! 문구 클릭해 수정·색상/크기/이미지/위치 이동 후 [편집 내용 저장]을 누르세요.', 4800);
+  showToast(
+    isNotice
+      ? '✏️ 유의사항 편집 ON! "꼭 확인하세요!"는 고정이며, 아래 탭 제목·내용 수정 및 항목/탭 추가 후 [편집 내용 저장]을 누르세요.'
+      : '✏️ 직접 편집 ON! 문구 클릭해 수정·색상/크기/이미지/위치 이동 후 [편집 내용 저장]을 누르세요.',
+    4800
+  );
 }
 
 function nudgeActiveInlineEl(dx, dy, reset = false) {
@@ -1002,6 +1122,27 @@ async function fetchFigmaLink() {
   btn.textContent = '분석 중...';
 
   try {
+    if (state.selectedSection?.key === 'tds-notice') {
+      const specText = $('specTextarea').value.trim();
+      const baseGroups =
+        Array.isArray(state.customNoticeGroups) && state.customNoticeGroups.length > 0
+          ? state.customNoticeGroups
+          : extractNoticeGroupsFromSpec(specText);
+      const res = await refineNoticeGroupsDirect({
+        provider: state.settings.provider,
+        apiKey: state.settings.apiKey,
+        model: state.settings.model,
+        currentGroups: baseGroups,
+        specText,
+        instruction,
+      });
+      state.customNoticeGroups = res.groups;
+      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+      $('refineInput').value = '';
+      showToast('✅ 유의사항 수정 요청이 PC·MO에 반영되었습니다! ("꼭 확인하세요!" 고정 유지)');
+      return;
+    }
+
     let data;
     if (state.backendAvailable) {
       const res = await fetch('./api/figma/fetch', {
@@ -1253,6 +1394,27 @@ async function generatePage() {
     : '⏳ 기획서 분석 및 화면 생성 중...';
 
   try {
+    if (state.selectedSection?.key === 'tds-notice') {
+      const specText = $('specTextarea').value.trim();
+      const baseGroups =
+        Array.isArray(state.customNoticeGroups) && state.customNoticeGroups.length > 0
+          ? state.customNoticeGroups
+          : extractNoticeGroupsFromSpec(specText);
+      const res = await refineNoticeGroupsDirect({
+        provider: state.settings.provider,
+        apiKey: state.settings.apiKey,
+        model: state.settings.model,
+        currentGroups: baseGroups,
+        specText,
+        instruction,
+      });
+      state.customNoticeGroups = res.groups;
+      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+      $('refineInput').value = '';
+      showToast('✅ 유의사항 수정 요청이 PC·MO에 반영되었습니다! ("꼭 확인하세요!" 고정 유지)');
+      return;
+    }
+
     let data;
     if (state.backendAvailable) {
       const res = await fetch('./api/generate', {
@@ -1300,6 +1462,7 @@ async function generatePage() {
 
     state.currentBlueprint = data.blueprint || null;
     state.currentImages = data.images || {};
+    state.customNoticeGroups = null;
     renderConceptBanner(data.concept, data.engine);
     renderHtmlInPreview(data.html);
     switchTab('preview');
@@ -1333,6 +1496,27 @@ async function refinePage() {
   btn.textContent = '반영 중...';
 
   try {
+    if (state.selectedSection?.key === 'tds-notice') {
+      const specText = $('specTextarea').value.trim();
+      const baseGroups =
+        Array.isArray(state.customNoticeGroups) && state.customNoticeGroups.length > 0
+          ? state.customNoticeGroups
+          : extractNoticeGroupsFromSpec(specText);
+      const res = await refineNoticeGroupsDirect({
+        provider: state.settings.provider,
+        apiKey: state.settings.apiKey,
+        model: state.settings.model,
+        currentGroups: baseGroups,
+        specText,
+        instruction,
+      });
+      state.customNoticeGroups = res.groups;
+      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+      $('refineInput').value = '';
+      showToast('✅ 유의사항 수정 요청이 PC·MO에 반영되었습니다! ("꼭 확인하세요!" 고정 유지)');
+      return;
+    }
+
     let data;
     if (state.backendAvailable) {
       const res = await fetch('./api/refine', {
@@ -1488,26 +1672,65 @@ function switchTab(tabName) {
   }
 }
 
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {}
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) {
+    throw new Error('클립보드 권한이 차단되었습니다. 브라우저 주소창 권한을 확인해주세요.');
+  }
+}
+
+function validateSvgXml(svg) {
+  try {
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const err = parsed.querySelector('parsererror');
+    if (err) {
+      return err.textContent?.slice(0, 140) || 'SVG XML 구문 오류';
+    }
+  } catch {}
+  return null;
+}
+
 async function copyForFigmaSvg() {
-  if (state.viewMode === 'both') {
-    const pcScene = extractSceneGraph($('previewIframe'), `${state.currentTitle} (PC 1920)`);
-    const moScene = extractSceneGraph($('moPreviewIframe'), `${state.currentTitle} (MO 720)`);
-    const combinedSvg = buildCombinedPcMoFigmaSvg(pcScene, moScene);
-    await navigator.clipboard.writeText(combinedSvg);
-    showToast('✅ PC 1920 + MO 720 동시 SVG 복사 완료! 피그마에서 Cmd+V 한 번으로 두 프레임이 나란히 생성됩니다.', 4800);
-    return;
+  try {
+    if (state.viewMode === 'both') {
+      const pcScene = extractSceneGraph($('previewIframe'), `${state.currentTitle} (PC 1920)`);
+      const moScene = extractSceneGraph($('moPreviewIframe'), `${state.currentTitle} (MO 720)`);
+      const combinedSvg = buildCombinedPcMoFigmaSvg(pcScene, moScene);
+      const xmlErr = validateSvgXml(combinedSvg);
+      if (xmlErr) throw new Error(`SVG 생성 검증 오류: ${xmlErr}`);
+      await copyTextToClipboard(combinedSvg);
+      showToast('✅ PC 1920 + MO 720 동시 SVG 복사 완료! 피그마에서 Cmd+V 한 번으로 두 프레임이 나란히 생성됩니다.', 4800);
+      return;
+    }
+    const scene = refreshFigmaScenePreview();
+    if (!scene) {
+      showToast('먼저 이벤트 페이지를 생성해주세요.');
+      return;
+    }
+    const svg = buildFigmaSvg(scene);
+    const xmlErr = validateSvgXml(svg);
+    if (xmlErr) throw new Error(`SVG 생성 검증 오류: ${xmlErr}`);
+    await copyTextToClipboard(svg);
+    showToast(
+      `✅ ${state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'} Figma 붙여넣기용 SVG 복사 완료! 이제 캔버스에서 Cmd+V 를 누르세요.`,
+      4500
+    );
+  } catch (err) {
+    showToast(`Figma 복사 오류: ${err.message}`, 5000);
   }
-  const scene = refreshFigmaScenePreview();
-  if (!scene) {
-    showToast('먼저 이벤트 페이지를 생성해주세요.');
-    return;
-  }
-  const svg = buildFigmaSvg(scene);
-  await navigator.clipboard.writeText(svg);
-  showToast(
-    `✅ ${state.viewMode === 'mo' ? 'MO 720' : 'PC 1920'} Figma 붙여넣기용 SVG 복사 완료! 이제 캔버스에서 Cmd+V 를 누르세요.`,
-    4500
-  );
 }
 
 function downloadSvgFile() {
@@ -1566,28 +1789,32 @@ function importProjectFile(file) {
 }
 
 async function copyForFigmaPluginJson() {
-  if (state.viewMode === 'both') {
-    const pcScene = extractSceneGraph($('previewIframe'), `${state.currentTitle} (PC 1920)`);
-    const moScene = extractSceneGraph($('moPreviewIframe'), `${state.currentTitle} (MO 720)`);
-    const combined = buildCombinedPcMoPluginPayload(pcScene, moScene);
-    await navigator.clipboard.writeText(JSON.stringify(combined));
-    const totalAl = (pcScene.stats?.autoLayouts || 0) + (moScene.stats?.autoLayouts || 0);
+  try {
+    if (state.viewMode === 'both') {
+      const pcScene = extractSceneGraph($('previewIframe'), `${state.currentTitle} (PC 1920)`);
+      const moScene = extractSceneGraph($('moPreviewIframe'), `${state.currentTitle} (MO 720)`);
+      const combined = buildCombinedPcMoPluginPayload(pcScene, moScene);
+      await copyTextToClipboard(JSON.stringify(combined));
+      const totalAl = (pcScene.stats?.autoLayouts || 0) + (moScene.stats?.autoLayouts || 0);
+      showToast(
+        `✅ PC+MO 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${totalAl}개) Figma 플러그인에 붙여넣으세요.`,
+        4800
+      );
+      return;
+    }
+    const scene = refreshFigmaScenePreview();
+    if (!scene) {
+      showToast('먼저 이벤트 페이지를 생성해주세요.');
+      return;
+    }
+    await copyTextToClipboard(JSON.stringify(scene));
     showToast(
-      `✅ PC+MO 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${totalAl}개) Figma 플러그인에 붙여넣으세요.`,
+      `✅ 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${scene.stats?.autoLayouts || 0}개) Figma 플러그인에 붙여넣으세요.`,
       4800
     );
-    return;
+  } catch (err) {
+    showToast(`JSON 복사 오류: ${err.message}`, 5000);
   }
-  const scene = refreshFigmaScenePreview();
-  if (!scene) {
-    showToast('먼저 이벤트 페이지를 생성해주세요.');
-    return;
-  }
-  await navigator.clipboard.writeText(JSON.stringify(scene));
-  showToast(
-    `✅ 오토레이아웃 플러그인 JSON 복사 완료! (오토레이아웃 ${scene.stats?.autoLayouts || 0}개) Figma 플러그인에 붙여넣으세요.`,
-    4800
-  );
 }
 
 async function copyHtmlCode() {
