@@ -622,6 +622,49 @@ html, body {
   grid-template-columns: 1fr 1fr;
 }
 
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.segmented-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.segmented-4 .seg-btn {
+  font-size: 10.5px;
+  padding: 6px 2px;
+}
+
+.segmented-compact {
+  padding: 2px;
+  gap: 2px;
+}
+
+.segmented-compact .seg-btn {
+  font-size: 10.5px;
+  padding: 5px 4px;
+}
+
+.kv-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kv-pos-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.kv-pos-col {
+  flex: 1.35;
+}
+
+.kv-fit-col {
+  flex: 1;
+}
+
 .seg-btn {
   border: none;
   background: transparent;

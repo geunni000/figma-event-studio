@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=23';
-import { renderBlueprintToHtml } from './module-renderer.js?v=23';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=24';
+import { renderBlueprintToHtml } from './module-renderer.js?v=24';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -625,6 +625,9 @@ export async function callAiClientDirect({
   referenceImageDataUrl = null,
   colorPalette = null,
   generateAiImages = true,
+  kvPlacement = null,
+  kvImgPos = 'center',
+  kvImgFit = 'cover',
   instruction = null,
   targetSection = null,
   currentBlueprint = null,
@@ -802,7 +805,11 @@ export async function callAiClientDirect({
     const colorHint = colorPalette
       ? ` Dominant color palette: ${colorPalette.primary} and ${colorPalette.accent} on a clean ${colorPalette.tint} background.`
       : '';
-    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${colorHint}`;
+    const placementHint =
+      kvPlacement === 'background'
+        ? ' Wide full-bleed promotional hero background artwork with atmospheric depth and clean balanced breathing room in the center for overlay typography.'
+        : '';
+    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${colorHint}${placementHint}`;
 
     const [kvRes, featRes] = await Promise.all([
       generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl }),
@@ -816,7 +823,7 @@ export async function callAiClientDirect({
     imageError = kvRes?.error || '';
   }
 
-  const html = renderBlueprintToHtml(blueprint, { layoutMode, images });
+  const html = renderBlueprintToHtml(blueprint, { layoutMode, images, kvPlacement, kvImgPos, kvImgFit });
 
   return {
     concept: blueprint.concept || {

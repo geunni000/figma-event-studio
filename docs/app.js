@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=23';
+} from './figma-bridge.js?v=24';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -13,9 +13,9 @@ import {
   callAiClientDirect,
   generateAiImageDirect,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=23';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=23';
-import { renderBlueprintToHtml } from './module-renderer.js?v=23';
+} from './client-engine.js?v=24';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=24';
+import { renderBlueprintToHtml } from './module-renderer.js?v=24';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -36,6 +36,9 @@ const state = {
   includeFooter: true,
   includeSticky: true,
   stickyStyle: 'split',
+  kvPlacement: 'right', // 'right' | 'left' | 'bottom' | 'background'
+  kvImgPos: 'center', // 'top' | 'center' | 'bottom'
+  kvImgFit: 'cover', // 'cover' | 'contain'
   customNoticeGroups: null,
   generateAiImages: true,
   referenceImageDataUrl: null,
@@ -101,6 +104,9 @@ function getCurrentProjectSnapshot() {
     includeFooter: state.includeFooter,
     includeSticky: state.includeSticky,
     stickyStyle: state.stickyStyle,
+    kvPlacement: state.kvPlacement,
+    kvImgPos: state.kvImgPos,
+    kvImgFit: state.kvImgFit,
     customNoticeGroups: state.customNoticeGroups,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
@@ -140,6 +146,9 @@ function applyProjectSnapshot(snap, silent = false) {
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.includeSticky = snap.includeSticky !== undefined ? snap.includeSticky : true;
   state.stickyStyle = snap.stickyStyle || 'split';
+  state.kvPlacement = ['right', 'left', 'bottom', 'background'].includes(snap.kvPlacement) ? snap.kvPlacement : 'right';
+  state.kvImgPos = ['top', 'center', 'bottom'].includes(snap.kvImgPos) ? snap.kvImgPos : 'center';
+  state.kvImgFit = snap.kvImgFit === 'contain' ? 'contain' : 'cover';
   state.customNoticeGroups = Array.isArray(snap.customNoticeGroups) ? snap.customNoticeGroups : null;
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
@@ -170,6 +179,7 @@ function applyProjectSnapshot(snap, silent = false) {
   document.querySelectorAll('#moodChips .chip').forEach((c) => {
     c.classList.toggle('active', c.dataset.mood === state.mood);
   });
+  syncKvPlacementUi();
 
   if (snap.concept) {
     renderConceptBanner(snap.concept, state.currentEngine);
@@ -282,6 +292,8 @@ function setExportEnabled(enabled) {
   $('btnDownloadPng').disabled = !enabled;
   $('btnExportProject').disabled = !enabled;
   $('btnRefine').disabled = !enabled;
+  const uploadKvBtn = $('btnUploadKvImg');
+  if (uploadKvBtn) uploadKvBtn.disabled = !enabled;
   const regenBtn = $('btnRegenKvImage');
   if (regenBtn) {
     const canGenImg =
@@ -953,6 +965,23 @@ function replaceImageInSelectedSection(file) {
   const reader = new FileReader();
   reader.onload = () => {
     const dataUrl = String(reader.result || '');
+    if (state.selectedSection.index === 'hero') {
+      state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
+      if (state.inlineEditActive) {
+        commitInlineTextEdits(false);
+      }
+      applyKvPlacementNow(false);
+      const modeLabel =
+        state.kvPlacement === 'background'
+          ? '전체 배경'
+          : state.kvPlacement === 'left'
+          ? '좌측 영역'
+          : state.kvPlacement === 'bottom'
+          ? '하단 영역'
+          : '우측 영역';
+      showToast(`🖼️ KV 이미지를 [${modeLabel}]에 적용했습니다! 배치/위치 버튼으로 즉시 조정할 수 있습니다.`);
+      return;
+    }
     const ifr = getActiveIframe();
     const doc = ifr?.contentDocument;
     const sec = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
@@ -970,10 +999,182 @@ function replaceImageInSelectedSection(file) {
         return;
       }
     }
-    if (state.selectedSection.index === 'hero') {
-      state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
-    }
     showToast('🖼️ 이미지를 교체했습니다! [편집 내용 저장]을 눌러 확정하세요.');
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderCurrentBlueprintHtml() {
+  if (!state.currentBlueprint) return '';
+  return renderBlueprintToHtml(state.currentBlueprint, {
+    layoutMode: state.layoutMode,
+    images: state.currentImages,
+    kvPlacement: state.kvPlacement,
+    kvImgPos: state.kvImgPos,
+    kvImgFit: state.kvImgFit,
+  });
+}
+
+function syncKvPlacementUi() {
+  document
+    .querySelectorAll('#kvPlacementSegment .seg-btn, #kvPlacementDesignSegment .seg-btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.kvplace === state.kvPlacement));
+  document
+    .querySelectorAll('#kvImgPosSegment .seg-btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.kvpos === state.kvImgPos));
+  document
+    .querySelectorAll('#kvImgFitSegment .seg-btn')
+    .forEach((b) => b.classList.toggle('active', b.dataset.kvfit === state.kvImgFit));
+}
+
+function applyKvPlacementToRawHtml(rawHtml) {
+  if (!rawHtml) return rawHtml;
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(rawHtml, 'text/html');
+    const hero = doc.querySelector('[data-section="hero"]');
+    if (!hero) return rawHtml;
+
+    doc.getElementById('studio-kv-placement-style')?.remove();
+    hero.querySelectorAll('.studio-kv-bg-img, .studio-kv-bg-scrim').forEach((n) => n.remove());
+
+    const placement = state.kvPlacement || 'right';
+    const pos = state.kvImgPos || 'center';
+    const fit = state.kvImgFit || 'cover';
+    const kvImg = state.currentImages?.kv || null;
+
+    hero.setAttribute('data-kv-placement', placement);
+
+    const visualBox = hero.querySelector(
+      '.ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame'
+    );
+    const bgHost = hero.querySelector('.m-hero-banner-card') || hero;
+
+    if (placement === 'background') {
+      const existingSrc = kvImg || visualBox?.querySelector('img')?.getAttribute('src') || null;
+      if (existingSrc) {
+        const bgImgEl = doc.createElement('img');
+        bgImgEl.className = 'studio-kv-bg-img';
+        bgImgEl.src = existingSrc;
+        bgImgEl.alt = 'Key Visual';
+        bgImgEl.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${fit};object-position:${pos};z-index:0;`;
+        bgHost.prepend(bgImgEl);
+      }
+      const scrim = doc.createElement('div');
+      scrim.className = 'studio-kv-bg-scrim';
+      scrim.style.cssText =
+        'position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,12,28,0.46) 0%,rgba(10,12,28,0.68) 100%);z-index:1;';
+      const firstAfterImg = bgHost.querySelector('.studio-kv-bg-img')?.nextSibling || bgHost.firstChild;
+      bgHost.insertBefore(scrim, firstAfterImg);
+    } else if (kvImg && visualBox) {
+      visualBox.innerHTML = `<img src="${kvImg}" alt="Key Visual" style="width:100%;height:100%;object-fit:${fit};object-position:${pos};display:block;border-radius:20px;" />`;
+    } else if (visualBox?.querySelector('img')) {
+      const img = visualBox.querySelector('img');
+      img.style.objectFit = fit;
+      img.style.objectPosition = pos;
+    }
+
+    let css = '';
+    if (placement === 'left') {
+      css = `
+        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: row-reverse !important; }
+        .ev-hero-visual img, .m-hero-art-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
+        ${kvImg ? '.ev-hero-visual { width: 420px !important; height: 340px !important; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 56px rgba(0,0,0,0.28); }' : ''}
+        @media (max-width: 768px) {
+          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; }
+          ${kvImg ? '.ev-hero-visual { width: 100% !important; height: 300px !important; }' : ''}
+        }
+      `;
+    } else if (placement === 'bottom') {
+      css = `
+        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; text-align: center !important; gap: 36px !important; }
+        .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { text-align: center !important; max-width: 820px; margin: 0 auto; }
+        .ev-hero-meta, .m-pills-left { justify-content: center !important; }
+        .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual { width: 100% !important; max-width: 960px !important; height: 380px !important; border-radius: 28px; overflow: hidden; }
+        .ev-hero-visual img, .m-hero-art-img, .m-hero-poster-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
+        @media (max-width: 768px) {
+          .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual { height: 280px !important; }
+        }
+      `;
+    } else if (placement === 'background') {
+      css = `
+        .ev-hero, .m-hero { position: relative !important; min-height: 540px !important; display: flex !important; align-items: center !important; color: #FFFFFF !important; }
+        .m-hero-banner-card { position: relative !important; min-height: 440px !important; justify-content: center !important; text-align: center !important; color: #FFFFFF !important; }
+        .ev-hero > .ev-inner, .m-hero > .ev-inner { position: relative !important; z-index: 2 !important; }
+        .ev-hero-grid, .m-hero-split-grid { justify-content: center !important; text-align: center !important; }
+        .ev-hero-copy, .m-hero-copy, .m-hero-banner-copy { position: relative !important; z-index: 2 !important; text-align: center !important; max-width: 820px; margin: 0 auto; color: #FFFFFF !important; }
+        .ev-hero-meta, .m-pills-left, .m-hero-pills { justify-content: center !important; }
+        .ev-hero-pill, .m-hero-pill { color: #FFFFFF !important; background: rgba(255,255,255,0.18) !important; border-color: rgba(255,255,255,0.34) !important; }
+        .ev-hero-visual, .m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame { display: none !important; }
+      `;
+    } else {
+      css = `
+        .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: row !important; }
+        .ev-hero-visual img, .m-hero-art-img { object-fit: ${fit} !important; object-position: ${pos} !important; }
+        ${kvImg ? '.ev-hero-visual { width: 420px !important; height: 340px !important; border-radius: 26px; overflow: hidden; box-shadow: 0 24px 56px rgba(0,0,0,0.28); }' : ''}
+        @media (max-width: 768px) {
+          .ev-hero-grid, .m-hero-split-grid, .m-hero-banner-card { flex-direction: column !important; }
+          ${kvImg ? '.ev-hero-visual { width: 100% !important; height: 300px !important; }' : ''}
+        }
+      `;
+    }
+
+    const styleEl = doc.createElement('style');
+    styleEl.id = 'studio-kv-placement-style';
+    styleEl.textContent = css;
+    doc.head.appendChild(styleEl);
+
+    return `<!DOCTYPE html>\n${doc.documentElement.outerHTML}`;
+  } catch {
+    return rawHtml;
+  }
+}
+
+function applyKvPlacementNow(showMsg = true) {
+  syncKvPlacementUi();
+  if (state.currentBlueprint) {
+    const nextHtml = renderCurrentBlueprintHtml();
+    renderHtmlInPreview(nextHtml);
+  } else if (state.rawBodyHtml) {
+    const nextHtml = applyKvPlacementToRawHtml(state.rawBodyHtml);
+    renderHtmlInPreview(nextHtml);
+  } else {
+    saveAutosave();
+    return;
+  }
+  if (showMsg) {
+    const labelMap = {
+      right: '우측 영역',
+      left: '좌측 영역',
+      bottom: '하단 영역',
+      background: '전체 배경',
+    };
+    const posMap = { top: '상단', center: '중앙', bottom: '하단' };
+    showToast(
+      `🖼️ KV 배치 [${labelMap[state.kvPlacement] || state.kvPlacement} · ${posMap[state.kvImgPos] || '중앙'}] PC·MO 즉시 반영 완료!`
+    );
+  }
+}
+
+function uploadKvImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) {
+    showToast('이미지 파일(PNG, JPG, WebP)을 선택해주세요.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '');
+    state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
+    applyKvPlacementNow(false);
+    const modeLabel =
+      state.kvPlacement === 'background'
+        ? '전체 배경'
+        : state.kvPlacement === 'left'
+        ? '좌측 영역'
+        : state.kvPlacement === 'bottom'
+        ? '하단 영역'
+        : '우측 영역';
+    showToast(`🖼️ KV 이미지를 [${modeLabel}]에 바로 적용했습니다!`);
   };
   reader.readAsDataURL(file);
 }
@@ -988,10 +1189,7 @@ function moveSelectedSection(delta) {
     const [moved] = secs.splice(idx, 1);
     secs.splice(nextIdx, 0, moved);
 
-    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
-      layoutMode: state.layoutMode,
-      images: state.currentImages,
-    });
+    const nextHtml = renderCurrentBlueprintHtml();
     const baseKey = state.selectedSection.key.replace(/-\d+$/, '');
     state.selectedSection = {
       ...state.selectedSection,
@@ -1040,10 +1238,7 @@ function deleteSelectedSection() {
     } else if (typeof state.selectedSection.index === 'number' && Array.isArray(state.currentBlueprint.sections)) {
       state.currentBlueprint.sections.splice(state.selectedSection.index, 1);
     }
-    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
-      layoutMode: state.layoutMode,
-      images: state.currentImages,
-    });
+    const nextHtml = renderCurrentBlueprintHtml();
     const removedName = state.selectedSection.label;
     state.selectedSection = null;
     state.inlineEditActive = false;
@@ -1302,10 +1497,7 @@ function applyColorPaletteToCurrentPreview() {
       state.currentBlueprint.concept.palette = [pal.primary, pal.accent, pal.tint, pal.dark, '#FFFFFF'];
       renderConceptBanner(state.currentBlueprint.concept, state.currentEngine);
     }
-    const html = renderBlueprintToHtml(state.currentBlueprint, {
-      layoutMode: state.layoutMode,
-      images: state.currentImages,
-    });
+    const html = renderCurrentBlueprintHtml();
     renderHtmlInPreview(html);
     showToast(`🎨 레퍼런스 컬러(${pal.primary} / ${pal.accent})를 현재 화면에 즉시 적용했습니다!`);
     return;
@@ -1419,27 +1611,6 @@ async function generatePage() {
     : '⏳ 기획서 분석 및 화면 생성 중...';
 
   try {
-    if (state.selectedSection?.key === 'tds-notice') {
-      const specText = $('specTextarea').value.trim();
-      const baseGroups =
-        Array.isArray(state.customNoticeGroups) && state.customNoticeGroups.length > 0
-          ? state.customNoticeGroups
-          : extractNoticeGroupsFromSpec(specText);
-      const res = await refineNoticeGroupsDirect({
-        provider: state.settings.provider,
-        apiKey: state.settings.apiKey,
-        model: state.settings.model,
-        currentGroups: baseGroups,
-        specText,
-        instruction,
-      });
-      state.customNoticeGroups = res.groups;
-      renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
-      $('refineInput').value = '';
-      showToast('✅ 유의사항 수정 요청이 PC·MO에 반영되었습니다! ("꼭 확인하세요!" 고정 유지)');
-      return;
-    }
-
     let data;
     if (state.backendAvailable) {
       const res = await fetch('./api/generate', {
@@ -1459,6 +1630,9 @@ async function generatePage() {
           previewImageUrl: state.previewImageUrl,
           referenceImageDataUrl: state.referenceImageDataUrl,
           generateAiImages: state.generateAiImages,
+          kvPlacement: state.kvPlacement,
+          kvImgPos: state.kvImgPos,
+          kvImgFit: state.kvImgFit,
         }),
       });
       data = await res.json();
@@ -1479,6 +1653,9 @@ async function generatePage() {
         referenceImageDataUrl: state.referenceImageDataUrl,
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
+        kvPlacement: state.kvPlacement,
+        kvImgPos: state.kvImgPos,
+        kvImgFit: state.kvImgFit,
         onProgress: (msg) => {
           txt.textContent = `⏳ ${msg}`;
         },
@@ -1489,7 +1666,9 @@ async function generatePage() {
     state.currentImages = data.images || {};
     state.customNoticeGroups = null;
     renderConceptBanner(data.concept, data.engine);
-    renderHtmlInPreview(data.html);
+    const finalHtml =
+      !state.currentBlueprint && state.kvPlacement !== 'right' ? applyKvPlacementToRawHtml(data.html) : data.html;
+    renderHtmlInPreview(finalHtml);
     switchTab('preview');
     if (data.imageStatus === 'generated') {
       showToast('✨ AI 3D 키비주얼 이미지 + 1:1 와이어프레임 화면 생성 완료!', 4800);
@@ -1563,6 +1742,9 @@ async function refinePage() {
           priority: state.priority,
           referenceImageDataUrl: state.referenceImageDataUrl,
           generateAiImages: state.generateAiImages,
+          kvPlacement: state.kvPlacement,
+          kvImgPos: state.kvImgPos,
+          kvImgFit: state.kvImgFit,
         }),
       });
       data = await res.json();
@@ -1586,6 +1768,9 @@ async function refinePage() {
         referenceImageDataUrl: state.referenceImageDataUrl,
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
+        kvPlacement: state.kvPlacement,
+        kvImgPos: state.kvImgPos,
+        kvImgFit: state.kvImgFit,
         onProgress: (msg) => {
           btn.textContent = msg.includes('2/2') ? '이미지 렌더 중...' : '반영 중...';
         },
@@ -1614,7 +1799,11 @@ async function regenerateKvImageOnly() {
   const prompt =
     state.currentBlueprint.imagePrompts?.kv ||
     `High-end studio 3D commercial product visual for ${state.currentTitle}, vibrant lighting, clean background`;
-  const variationPrompt = `${prompt}, fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
+  const bgHint =
+    state.kvPlacement === 'background'
+      ? ', wide cinematic full-bleed background scene with clean central space for hero typography'
+      : '';
+  const variationPrompt = `${prompt}${bgHint}, fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
 
   const btn = $('btnRegenKvImage');
   btn.disabled = true;
@@ -1654,10 +1843,7 @@ async function regenerateKvImageOnly() {
     }
 
     state.currentImages = { ...(state.currentImages || {}), kv: dataUrl };
-    const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
-      layoutMode: state.layoutMode,
-      images: state.currentImages,
-    });
+    const nextHtml = renderCurrentBlueprintHtml();
     renderHtmlInPreview(nextHtml);
     showToast('🎨 새 AI 3D 키비주얼 이미지가 적용되었습니다! 레이아웃과 카피는 그대로 유지됩니다.');
   } catch (err) {
@@ -2115,10 +2301,7 @@ async function init() {
       setViewMode('pc');
     }
     if (state.currentBlueprint) {
-      const nextHtml = renderBlueprintToHtml(state.currentBlueprint, {
-        layoutMode: state.layoutMode,
-        images: state.currentImages,
-      });
+      const nextHtml = renderCurrentBlueprintHtml();
       renderHtmlInPreview(nextHtml);
     } else if (state.rawBodyHtml || state.currentHtml) {
       renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
@@ -2173,6 +2356,38 @@ async function init() {
   $('btnMoveSecUp')?.addEventListener('click', () => moveSelectedSection(-1));
   $('btnMoveSecDown')?.addEventListener('click', () => moveSelectedSection(1));
   $('btnDeleteSec')?.addEventListener('click', deleteSelectedSection);
+
+  // KV 이미지 배치 (전체 배경 vs 우측/좌측/하단 영역) & 초점 위치/맞춤 즉시 반영
+  const handleKvPlacementClick = (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.kvplace) return;
+    state.kvPlacement = btn.dataset.kvplace;
+    applyKvPlacementNow(true);
+  };
+  $('kvPlacementSegment')?.addEventListener('click', handleKvPlacementClick);
+  $('kvPlacementDesignSegment')?.addEventListener('click', handleKvPlacementClick);
+
+  $('kvImgPosSegment')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.kvpos) return;
+    state.kvImgPos = btn.dataset.kvpos;
+    applyKvPlacementNow(true);
+  });
+
+  $('kvImgFitSegment')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.kvfit) return;
+    state.kvImgFit = btn.dataset.kvfit;
+    applyKvPlacementNow(true);
+  });
+
+  $('btnUploadKvImg')?.addEventListener('click', () => $('kvUploadImgInput')?.click());
+  $('kvUploadImgInput')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) uploadKvImageFile(f);
+    e.target.value = '';
+  });
+  syncKvPlacementUi();
 
   // 인라인 요소 스타일 편집 & 위치 이동
   $('elTextColor')?.addEventListener('input', (e) => {
