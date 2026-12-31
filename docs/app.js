@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=31';
+} from './figma-bridge.js?v=33';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=31';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=31';
-import { renderBlueprintToHtml } from './module-renderer.js?v=31';
+} from './client-engine.js?v=33';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=33';
+import { renderBlueprintToHtml } from './module-renderer.js?v=33';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
@@ -2380,6 +2380,18 @@ async function init() {
     e.target.value = '';
   });
   $('specTextarea').addEventListener('input', saveAutosave);
+  $('btnClearSpec')?.addEventListener('click', () => {
+    $('figmaUrlInput').value = '';
+    $('specTextarea').value = '';
+    $('figmaMetaBox')?.classList.add('hidden');
+    if ($('figmaThumbImg')) {
+      $('figmaThumbImg').src = '';
+      $('figmaThumbImg').classList.add('hidden');
+    }
+    state.previewImageUrl = null;
+    state.currentTitle = 'AI Event Promotion';
+    showToast('기획서 링크와 내용을 초기화했습니다.');
+  });
   $('btnFetchFigma').addEventListener('click', fetchFigmaLink);
   $('figmaUrlInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') fetchFigmaLink();
@@ -2455,21 +2467,6 @@ async function init() {
 
   $('btnEmptyGoDesign')?.addEventListener('click', () => {
     switchSidebarTab($('specTextarea')?.value?.trim() ? 'design' : 'spec');
-  });
-  const fetchFromEmptyUrl = () => {
-    const url = $('emptyFigmaUrlInput')?.value?.trim();
-    if (!url) {
-      $('emptyFigmaUrlInput')?.focus();
-      showToast('피그마 기획서 링크를 붙여넣어주세요.');
-      return;
-    }
-    $('figmaUrlInput').value = url;
-    switchSidebarTab('spec');
-    fetchFigmaLink();
-  };
-  $('btnEmptyFetchFigma')?.addEventListener('click', fetchFromEmptyUrl);
-  $('emptyFigmaUrlInput')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') fetchFromEmptyUrl();
   });
 
   $('btnCopyFigmaSvg').addEventListener('click', copyForFigmaSvg);

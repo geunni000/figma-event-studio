@@ -1328,18 +1328,18 @@ html, body {
 }
 
 .empty-state {
-  margin: 56px auto;
-  max-width: 720px;
+  margin: 72px auto;
+  max-width: 640px;
   width: calc(100% - 40px);
   text-align: center;
-  padding: 54px 42px 36px;
+  padding: 64px 40px;
   background: var(--panel);
   border: 1.5px dashed var(--border-strong);
   border-radius: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: 18px;
 }
 
 .empty-hero-row {
