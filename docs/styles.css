@@ -1051,8 +1051,8 @@ html, body {
 .floating-sec-toolbar {
   position: fixed;
   z-index: 120;
-  width: min(600px, calc(100vw - 410px));
-  min-width: 340px;
+  width: min(680px, calc(100vw - 400px));
+  min-width: 360px;
   background: var(--panel);
   border: 1px solid var(--figma-border);
   border-radius: 12px;
@@ -1062,6 +1062,40 @@ html, body {
   flex-direction: column;
   gap: 7px;
   transition: opacity 0.14s ease;
+}
+
+.inline-sub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sub-el-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 126, 255, 0.12);
+  color: #0284c7;
+  font-size: 11px;
+  font-weight: 800;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme="dark"] .sub-el-badge {
+  color: #7dd3fc;
+}
+
+.inline-sub-struct {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 [data-theme="dark"] .floating-sec-toolbar {

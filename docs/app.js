@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=38';
+} from './figma-bridge.js?v=39';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=38';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=38';
-import { renderBlueprintToHtml } from './module-renderer.js?v=38';
+} from './client-engine.js?v=39';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=39';
+import { renderBlueprintToHtml } from './module-renderer.js?v=39';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
@@ -191,6 +191,7 @@ const state = {
   selectedSection: null, // { key, index, label }
   selectedIframeId: 'previewIframe',
   inlineEditActive: false,
+  domDirty: false,
   activeInlineEl: null,
   zoom: 'fit',
   showGuide: true,
@@ -848,12 +849,13 @@ function updateSelectedSectionUi() {
         : `[${state.selectedSection.label}] AI 수정 지시 (예: 배경색 변경, 3열로 변경)`;
   }
   if (inlineBtn) {
-    inlineBtn.textContent = state.inlineEditActive ? '✅ 저장' : '✏️ 직접 편집';
-    inlineBtn.classList.toggle('active-toggle', state.inlineEditActive);
+    inlineBtn.textContent = state.inlineEditActive || state.domDirty ? '✅ 저장' : '✏️ 직접 편집';
+    inlineBtn.classList.toggle('active-toggle', state.inlineEditActive || state.domDirty);
   }
   const styleBar = $('inlineStyleToolbar');
   if (styleBar) {
-    styleBar.classList.toggle('hidden', !state.inlineEditActive);
+    const showSubBar = Boolean(state.inlineEditActive || state.activeInlineEl);
+    styleBar.classList.toggle('hidden', !showSubBar);
   }
 
   const isNotice = state.selectedSection.index === 'tds-notice';
@@ -870,11 +872,14 @@ function updateSelectedSectionUi() {
 }
 
 function clearSelectedSection() {
-  if (state.inlineEditActive) {
+  if (state.inlineEditActive || state.domDirty) {
     commitInlineTextEdits(false);
   }
+  clearSubElementHighlight();
   state.selectedSection = null;
   state.inlineEditActive = false;
+  state.domDirty = false;
+  state.activeInlineEl = null;
   updateSelectedSectionUi();
 }
 
@@ -907,9 +912,11 @@ function applyTheme(theme) {
 }
 
 function selectCanvasSection(secInfo, iframeId = 'previewIframe') {
-  if (state.inlineEditActive && state.selectedSection?.key !== secInfo?.key) {
+  if ((state.inlineEditActive || state.domDirty) && state.selectedSection?.key !== secInfo?.key) {
     commitInlineTextEdits(false);
   }
+  clearSubElementHighlight();
+  state.activeInlineEl = null;
   state.selectedSection = secInfo;
   state.selectedIframeId = iframeId || 'previewIframe';
   // 상단 KV를 선택했을 때만 좌측 KV 이미지 배치 패널을 자동으로 열어 함께 조작할 수 있게 함
@@ -917,7 +924,101 @@ function selectCanvasSection(secInfo, iframeId = 'previewIframe') {
     switchSidebarTab('edit');
   }
   updateSelectedSectionUi();
-  showToast(`🎯 [${secInfo.label}] 선택됨 — 영역 위 툴바에서 바로 편집·이동·AI 수정할 수 있습니다.`, 3000);
+  showToast(`🎯 [${secInfo.label}] 선택됨 — 내부 탭·카드·버튼을 한 번 더 클릭하면 세부 요소만 따로 수정할 수 있습니다.`, 3400);
+}
+
+const SUB_EL_SELECTOR = [
+  '.m-tab-pill',
+  '.m-tab-pills',
+  '.m-carousel-nav',
+  '.m-col-cta',
+  '.m-sc-cta',
+  '.m-card-cta',
+  '.m-cta-primary',
+  '.m-cta-solid',
+  '.m-bento-cta',
+  '.tds-evbn-btn',
+  '.m-col-detail-row',
+  '.m-col-total',
+  '.m-receipt-row',
+  '.m-receipt-total',
+  '.m-sc-disc',
+  '.m-col-visual',
+  '.m-sc-visual',
+  '.m-mp-img',
+  '.m-product-stage',
+  '.m-hub-main-visual',
+  '.m-event-bn-visual',
+  '.m-hero-art-box',
+  '.m-hero-banner-visual',
+  '.tds-evbn-img',
+  '.m-col-card',
+  '.m-sc-card',
+  '.m-bento-card',
+  '.m-product-card',
+  '.m-coupon-ticket',
+  '.m-hub-main',
+  '.m-hub-side',
+  '.m-mini-prod',
+  '.m-plan-main',
+  '.m-plan-perk',
+  '.m-step-card',
+  '.m-faq-item',
+  '.m-hl-box',
+  '.ev-bento-card',
+  '.ev-product-card',
+  '.ev-step-card',
+  '.tds-arc-item',
+  'button',
+  'a',
+  'img',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'p',
+  'li',
+].join(',');
+
+function findSelectableSubElement(rawTarget, sectionEl) {
+  if (!rawTarget || !sectionEl || rawTarget === sectionEl) return null;
+  if (rawTarget.closest?.('[data-notice-fixed="1"], .tds-notice-head, [data-studio-ui="1"]')) return null;
+  const matched = rawTarget.closest?.(SUB_EL_SELECTOR);
+  if (matched && sectionEl.contains(matched) && matched !== sectionEl) return matched;
+  if (sectionEl.contains(rawTarget) && rawTarget !== sectionEl) return rawTarget;
+  return null;
+}
+
+function describeSubElement(el) {
+  if (!el) return '세부 요소';
+  const cls = String(el.className || '');
+  const tag = el.tagName || '';
+  const text = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  if (/m-tab-pill\b/.test(cls)) return `탭 버튼 · ${text || '탭'}`;
+  if (/m-tab-pills/.test(cls)) return '탭 바 전체';
+  if (/m-carousel-nav/.test(cls)) return '좌우 화살표';
+  if (/m-col-card|m-sc-card|m-bento-card|m-product-card|m-coupon-ticket|m-hub-main|m-hub-side|m-mini-prod|m-plan-main|m-step-card|ev-bento-card|ev-product-card|ev-step-card/.test(cls)) {
+    return `카드 · ${text || '영역'}`;
+  }
+  if (/m-col-detail-row|m-col-total|m-receipt-row|m-receipt-total|m-sc-disc/.test(cls)) {
+    return `가격/항목 · ${text || '행'}`;
+  }
+  if (/visual|stage|mp-img|art-box|evbn-img/.test(cls) || tag === 'IMG') return '이미지 영역';
+  if (tag === 'A' || tag === 'BUTTON' || /cta|btn/.test(cls)) return `버튼 · ${text || 'CTA'}`;
+  if (/^H[1-4]$/.test(tag)) return `제목 · ${text || tag}`;
+  if (/tds-arc-item/.test(cls)) return `유의사항 탭 · ${text || ''}`;
+  return text ? `요소 · ${text}` : tag;
+}
+
+function clearSubElementHighlight() {
+  [$('previewIframe'), $('moPreviewIframe')].filter(Boolean).forEach((ifr) => {
+    try {
+      ifr.contentDocument?.querySelectorAll('[data-studio-sub-el],[data-studio-sub-hover]').forEach((n) => {
+        n.removeAttribute('data-studio-sub-el');
+        n.removeAttribute('data-studio-sub-hover');
+      });
+    } catch {}
+  });
 }
 
 function attachCanvasSectionPicker(iframe) {
@@ -931,6 +1032,8 @@ function attachCanvasSectionPicker(iframe) {
     st.textContent = `
       [data-studio-hover="1"] { outline: 3px dashed #8b5cf6 !important; outline-offset: -3px !important; cursor: pointer !important; }
       [data-studio-selected="1"] { outline: 4px solid #8b5cf6 !important; outline-offset: -4px !important; box-shadow: inset 0 0 0 9999px rgba(139, 92, 246, 0.045) !important; }
+      [data-studio-sub-hover="1"] { outline: 2px dashed #007eff !important; outline-offset: 2px !important; cursor: pointer !important; }
+      [data-studio-sub-el="1"] { outline: 3px solid #007eff !important; outline-offset: 2px !important; box-shadow: 0 0 0 5px rgba(0, 126, 255, 0.14) !important; }
       [data-studio-inline-edit="1"] { outline: 4px solid #22c55e !important; outline-offset: -4px !important; box-shadow: inset 0 0 0 9999px rgba(34, 197, 94, 0.05) !important; }
       [data-studio-inline-edit="1"] [contenteditable="true"]:focus { outline: 2px solid #22c55e !important; border-radius: 4px; background: rgba(34, 197, 94, 0.08); }
     `;
@@ -948,10 +1051,15 @@ function attachCanvasSectionPicker(iframe) {
   }
 
   let lastHover = null;
+  let lastSubHover = null;
   const clearHover = () => {
     if (lastHover) {
       lastHover.removeAttribute('data-studio-hover');
       lastHover = null;
+    }
+    if (lastSubHover) {
+      lastSubHover.removeAttribute('data-studio-sub-hover');
+      lastSubHover = null;
     }
     if (tagEl) tagEl.style.display = 'none';
   };
@@ -966,6 +1074,36 @@ function attachCanvasSectionPicker(iframe) {
       clearHover();
       return;
     }
+
+    // 이미 선택된 섹션 안에서는 내부 세부 요소(탭·카드·버튼·항목)를 파란 점선으로 하이라이트!
+    if (state.selectedSection?.key && sec.dataset.section === state.selectedSection.key) {
+      if (lastHover) {
+        lastHover.removeAttribute('data-studio-hover');
+        lastHover = null;
+      }
+      const subEl = findSelectableSubElement(e.target, sec);
+      if (lastSubHover !== subEl) {
+        if (lastSubHover) lastSubHover.removeAttribute('data-studio-sub-hover');
+        lastSubHover = subEl;
+        if (subEl) subEl.setAttribute('data-studio-sub-hover', '1');
+      }
+      if (subEl && tagEl) {
+        const r = subEl.getBoundingClientRect();
+        tagEl.style.background = '#007eff';
+        tagEl.textContent = `🔍 세부 선택 · ${describeSubElement(subEl)}`;
+        tagEl.style.display = 'block';
+        tagEl.style.top = `${Math.max(8, Math.min(r.top - 30, doc.documentElement.clientHeight - 40))}px`;
+        tagEl.style.left = `${Math.max(12, r.left)}px`;
+      } else if (tagEl) {
+        tagEl.style.display = 'none';
+      }
+      return;
+    }
+
+    if (lastSubHover) {
+      lastSubHover.removeAttribute('data-studio-sub-hover');
+      lastSubHover = null;
+    }
     if (lastHover !== sec) {
       clearHover();
       lastHover = sec;
@@ -974,6 +1112,7 @@ function attachCanvasSectionPicker(iframe) {
     const desc = parseSectionDescriptor(sec);
     if (desc && tagEl) {
       const r = sec.getBoundingClientRect();
+      tagEl.style.background = '#8b5cf6';
       tagEl.textContent = `🎯 클릭하여 선택 · ${desc.label}`;
       tagEl.style.display = 'block';
       tagEl.style.top = `${Math.max(8, Math.min(r.top + 10, doc.documentElement.clientHeight - 40))}px`;
@@ -996,8 +1135,46 @@ function attachCanvasSectionPicker(iframe) {
       }
       e.preventDefault();
       e.stopPropagation();
+
+      // 이미 선택된 섹션 내부를 클릭하면 해당 탭·카드·버튼·이미지 세부 요소만 바로 선택!
+      if (state.selectedSection?.key === key) {
+        const subEl = findSelectableSubElement(e.target, sec);
+        if (subEl) {
+          state.selectedIframeId = iframe?.id || 'previewIframe';
+          setActiveInlineElement(subEl);
+          updateSelectedSectionUi();
+          return;
+        }
+      }
+
       const desc = parseSectionDescriptor(sec);
       if (desc) selectCanvasSection(desc, iframe?.id || 'previewIframe');
+    },
+    true
+  );
+
+  doc.addEventListener(
+    'dblclick',
+    (e) => {
+      if (!state.selectMode || state.inlineEditActive) return;
+      const sec = e.target?.closest?.('[data-section]');
+      if (!sec) return;
+      const key = sec.dataset.section || '';
+      if (/^tds-(gnb|event-title|bottom-nav|footer|sticky|floating)$/.test(key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (state.selectedSection?.key !== key) {
+        const desc = parseSectionDescriptor(sec);
+        if (desc) selectCanvasSection(desc, iframe?.id || 'previewIframe');
+      }
+      const subEl = findSelectableSubElement(e.target, sec);
+      toggleInlineTextEdit();
+      if (subEl) {
+        setActiveInlineElement(subEl);
+        if (subEl.getAttribute('contenteditable') === 'true') {
+          subEl.focus();
+        }
+      }
     },
     true
   );
@@ -1053,6 +1230,8 @@ function commitInlineTextEdits(showFeedback = true) {
     state.selectedSection?.key === 'tds-event-bn' ||
     Boolean(doc?.querySelector('[data-section="tds-event-bn"][data-studio-inline-edit]'));
   state.inlineEditActive = false;
+  state.domDirty = false;
+  state.activeInlineEl = null;
 
   if (doc) {
     if (wasEditingNotice) {
@@ -1072,11 +1251,15 @@ function commitInlineTextEdits(showFeedback = true) {
     doc.querySelectorAll('[data-studio-ui="1"]').forEach((el) => {
       if (el.id !== 'studio-picker-style' && el.id !== 'studioHoverTag') el.remove();
     });
-    doc.querySelectorAll('[data-studio-selected],[data-studio-hover],[data-studio-inline-edit]').forEach((el) => {
-      el.removeAttribute('data-studio-selected');
-      el.removeAttribute('data-studio-hover');
-      el.removeAttribute('data-studio-inline-edit');
-    });
+    doc
+      .querySelectorAll('[data-studio-selected],[data-studio-hover],[data-studio-inline-edit],[data-studio-sub-el],[data-studio-sub-hover]')
+      .forEach((el) => {
+        el.removeAttribute('data-studio-selected');
+        el.removeAttribute('data-studio-hover');
+        el.removeAttribute('data-studio-inline-edit');
+        el.removeAttribute('data-studio-sub-el');
+        el.removeAttribute('data-studio-sub-hover');
+      });
 
     // 수정된 본문을 깨끗하게 추출해 PC/MO 양쪽과 Figma 복사에 반영
     const clone = doc.documentElement.cloneNode(true);
@@ -1113,28 +1296,49 @@ function rgbStrToHex(rgb = '') {
 }
 
 function setActiveInlineElement(el) {
+  clearSubElementHighlight();
   state.activeInlineEl = el || null;
   const hint = $('activeElHint');
+  const badge = $('subElBadgeText');
   if (!el) {
-    if (hint) hint.textContent = '텍스트나 카드를 클릭해 수정하세요 · 위치 이동:';
+    if (badge) badge.textContent = '세부 요소 선택됨';
+    if (hint) hint.textContent = '이동:';
     return;
   }
-  const ifr = getActiveIframe();
+  if (!el.dataset?.section) {
+    el.setAttribute('data-studio-sub-el', '1');
+  }
+  const ifr = getSelectedTargetIframe();
   const win = ifr?.contentWindow;
+  const descLabel = describeSubElement(el);
   if (win) {
     const cs = win.getComputedStyle(el);
     const tc = rgbStrToHex(cs.color);
     const bc = rgbStrToHex(cs.backgroundColor);
     if (tc && $('elTextColor')) $('elTextColor').value = tc;
     if (bc && $('elBgColor')) $('elBgColor').value = bc;
-    const label = (el.textContent || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 14);
-    if (hint) hint.textContent = `선택 요소 [${label || el.tagName}] (${Math.round(parseFloat(cs.fontSize) || 16)}px) · 이동:`;
+    const fz = Math.round(parseFloat(cs.fontSize) || 16);
+    if (badge) badge.textContent = `🔍 ${descLabel} (${fz}px)`;
+    if (hint) hint.textContent = '이동:';
+  } else if (badge) {
+    badge.textContent = `🔍 ${descLabel}`;
   }
+  const sec = el.closest?.('[data-section]');
+  const isRoot = !sec || el === sec;
+  const hasParent = Boolean(!isRoot && el.parentElement && el.parentElement !== sec);
+  const siblings = el.parentElement ? Array.from(el.parentElement.children) : [];
+  const sibIdx = siblings.indexOf(el);
+  if ($('btnElSelectParent')) $('btnElSelectParent').disabled = !hasParent;
+  if ($('btnElDuplicate')) $('btnElDuplicate').disabled = isRoot;
+  if ($('btnElDelete')) $('btnElDelete').disabled = isRoot;
+  if ($('btnElSwapPrev')) $('btnElSwapPrev').disabled = isRoot || sibIdx <= 0;
+  if ($('btnElSwapNext')) $('btnElSwapNext').disabled = isRoot || sibIdx < 0 || sibIdx >= siblings.length - 1;
+  requestAnimationFrame(positionFloatingSectionToolbar);
 }
 
 function toggleInlineTextEdit() {
   if (!state.selectedSection) return;
-  if (state.inlineEditActive) {
+  if (state.inlineEditActive || state.domDirty) {
     state.activeInlineEl = null;
     commitInlineTextEdits(true);
     return;
@@ -1284,24 +1488,30 @@ function replaceImageInSelectedSection(file) {
       showToast('🖼️ Event_Bn 우측 이미지를 PC(500×400) · MO(400×480)에 동시 반영했습니다!');
       return;
     }
-    const ifr = getActiveIframe();
+    const ifr = getSelectedTargetIframe();
     const doc = ifr?.contentDocument;
     const sec = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
     if (!sec) return;
+    const visualSelector =
+      '.m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame, .m-hub-main-visual, .m-event-bn-visual, .m-sc-visual, .m-col-visual, .m-mp-img, .m-product-stage, .ev-product-stage';
+    const scope = state.activeInlineEl && sec.contains(state.activeInlineEl) ? state.activeInlineEl : sec;
     const existingImg =
-      (state.activeInlineEl?.tagName === 'IMG' ? state.activeInlineEl : null) || sec.querySelector('img');
-    if (existingImg) {
+      (scope.tagName === 'IMG' ? scope : scope.querySelector('img')) || sec.querySelector('img');
+    const targetBox =
+      (scope.matches?.(visualSelector) ? scope : scope.querySelector?.(visualSelector)) ||
+      sec.querySelector(visualSelector);
+    if (scope.matches?.(visualSelector)) {
+      scope.innerHTML = `<img src="${dataUrl}" alt="Custom Visual" style="width:100%;height:100%;object-fit:contain;display:block;" />`;
+    } else if (existingImg) {
       existingImg.src = dataUrl;
+    } else if (targetBox) {
+      targetBox.innerHTML = `<img src="${dataUrl}" alt="Custom Visual" style="width:100%;height:100%;object-fit:contain;display:block;" />`;
     } else {
-      const box = sec.querySelector('.m-hero-art-box, .m-hero-banner-visual, .m-hero-poster-frame, .m-hub-main-visual, .m-event-bn-visual, .m-sc-visual, .m-col-visual');
-      if (box) {
-        box.innerHTML = `<img src="${dataUrl}" alt="Custom Visual" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
-      } else {
-        showToast('이 섹션에서 교체할 이미지 영역을 찾지 못했습니다.');
-        return;
-      }
+      showToast('이 영역에서 교체할 이미지 슬롯을 찾지 못했습니다.');
+      return;
     }
-    showToast('🖼️ 이미지를 교체했습니다! [편집 내용 저장]을 눌러 확정하세요.');
+    commitInlineTextEdits(false);
+    showToast('🖼️ 선택한 영역의 이미지를 PC·MO에 바로 반영했습니다!');
   };
   reader.readAsDataURL(file);
 }
@@ -2126,11 +2336,16 @@ async function generatePage() {
 }
 
 async function refinePage() {
-  const instruction = $('refineInput').value.trim();
-  if (!instruction) {
+  const rawInstruction = $('refineInput').value.trim();
+  if (!rawInstruction) {
     showToast('수정하고 싶은 내용을 입력해주세요.');
     return;
   }
+  const subHint =
+    state.activeInlineEl && !state.activeInlineEl.dataset?.section
+      ? ` [세부 선택 요소: ${describeSubElement(state.activeInlineEl)}]`
+      : '';
+  const instruction = `${rawInstruction}${subHint}`;
 
   const btn = $('btnRefine');
   btn.disabled = true;
@@ -2930,44 +3145,131 @@ async function init() {
   });
   syncKvPlacementUi();
 
-  // 인라인 요소 스타일 편집 & 위치 이동
+  // 세부 요소 구조 편집 (상위 선택 · 복제 · 순서 이동 · 삭제) & 스타일 편집
+  const markDomDirty = () => {
+    state.domDirty = true;
+    const inlineBtn = $('btnInlineEditSec');
+    if (inlineBtn) {
+      inlineBtn.textContent = '✅ 저장';
+      inlineBtn.classList.add('active-toggle');
+    }
+  };
+
+  $('btnElSelectParent')?.addEventListener('click', () => {
+    const el = state.activeInlineEl;
+    if (!el) return;
+    const sec = el.closest?.('[data-section]');
+    let parent = el.parentElement;
+    // 단순 wrapper(.ev-inner 등)는 건너뛰고 의미 있는 상위 요소 선택
+    while (parent && sec && parent !== sec && parent.classList?.contains('ev-inner')) {
+      parent = parent.parentElement;
+    }
+    if (parent && sec && parent !== sec && sec.contains(parent)) {
+      setActiveInlineElement(parent);
+    } else {
+      showToast('섹션 최상위 영역입니다.');
+    }
+  });
+
+  $('btnElDuplicate')?.addEventListener('click', () => {
+    const el = state.activeInlineEl;
+    if (!el || el.dataset?.section || !el.parentElement) return;
+    const clone = el.cloneNode(true);
+    clone.removeAttribute('data-studio-sub-el');
+    clone.removeAttribute('data-studio-sub-hover');
+    clone.classList?.remove('is-active');
+    el.after(clone);
+    commitInlineTextEdits(false);
+    showToast(`➕ [${describeSubElement(el)}] 요소를 복제해 추가했습니다! (PC·MO 동시 반영)`);
+  });
+
+  const swapActiveSibling = (delta) => {
+    const el = state.activeInlineEl;
+    if (!el || el.dataset?.section || !el.parentElement) return;
+    const parent = el.parentElement;
+    const siblings = Array.from(parent.children);
+    const idx = siblings.indexOf(el);
+    const nextIdx = idx + delta;
+    if (idx === -1 || nextIdx < 0 || nextIdx >= siblings.length) return;
+    if (delta < 0) {
+      parent.insertBefore(el, siblings[nextIdx]);
+    } else {
+      parent.insertBefore(el, siblings[nextIdx].nextSibling);
+    }
+    commitInlineTextEdits(false);
+    showToast(`요소 순서를 ${delta < 0 ? '앞으로' : '뒤로'} 이동했습니다!`);
+  };
+  $('btnElSwapPrev')?.addEventListener('click', () => swapActiveSibling(-1));
+  $('btnElSwapNext')?.addEventListener('click', () => swapActiveSibling(1));
+
+  $('btnElDelete')?.addEventListener('click', () => {
+    const el = state.activeInlineEl;
+    if (!el || el.dataset?.section) return;
+    if (el.closest?.('[data-notice-fixed="1"], .tds-notice-head')) {
+      showToast('🔒 "꼭 확인하세요!" 영역은 삭제할 수 없습니다.');
+      return;
+    }
+    const label = describeSubElement(el);
+    el.remove();
+    state.activeInlineEl = null;
+    commitInlineTextEdits(false);
+    showToast(`🗑️ [${label}] 요소만 삭제했습니다! (PC·MO 동시 반영)`);
+  });
+
   $('elTextColor')?.addEventListener('input', (e) => {
-    if (state.activeInlineEl) state.activeInlineEl.style.color = e.target.value;
+    if (!state.activeInlineEl) return;
+    state.activeInlineEl.style.color = e.target.value;
+    markDomDirty();
   });
   $('elBgColor')?.addEventListener('input', (e) => {
-    if (state.activeInlineEl) state.activeInlineEl.style.background = e.target.value;
+    if (!state.activeInlineEl) return;
+    state.activeInlineEl.style.background = e.target.value;
+    markDomDirty();
   });
   $('btnElFontUp')?.addEventListener('click', () => {
     if (!state.activeInlineEl) return;
-    const win = getActiveIframe()?.contentWindow;
+    const win = getSelectedTargetIframe()?.contentWindow;
     const cur = win ? parseFloat(win.getComputedStyle(state.activeInlineEl).fontSize) || 18 : 18;
     state.activeInlineEl.style.fontSize = `${Math.min(96, Math.round(cur + 2))}px`;
+    markDomDirty();
     setActiveInlineElement(state.activeInlineEl);
   });
   $('btnElFontDown')?.addEventListener('click', () => {
     if (!state.activeInlineEl) return;
-    const win = getActiveIframe()?.contentWindow;
+    const win = getSelectedTargetIframe()?.contentWindow;
     const cur = win ? parseFloat(win.getComputedStyle(state.activeInlineEl).fontSize) || 18 : 18;
     state.activeInlineEl.style.fontSize = `${Math.max(10, Math.round(cur - 2))}px`;
+    markDomDirty();
     setActiveInlineElement(state.activeInlineEl);
   });
   $('btnElBold')?.addEventListener('click', () => {
     if (!state.activeInlineEl) return;
-    const win = getActiveIframe()?.contentWindow;
+    const win = getSelectedTargetIframe()?.contentWindow;
     const cur = win ? parseInt(win.getComputedStyle(state.activeInlineEl).fontWeight, 10) || 400 : 400;
     state.activeInlineEl.style.fontWeight = cur >= 700 ? '400' : '800';
+    markDomDirty();
   });
+  const adjustActiveRadius = (delta) => {
+    if (!state.activeInlineEl) return;
+    const win = getSelectedTargetIframe()?.contentWindow;
+    const cur = win ? parseFloat(win.getComputedStyle(state.activeInlineEl).borderRadius) || 0 : 0;
+    const next = Math.max(0, Math.min(999, Math.round(cur + delta)));
+    state.activeInlineEl.style.borderRadius = `${next}px`;
+    markDomDirty();
+  };
+  $('btnElRadiusDown')?.addEventListener('click', () => adjustActiveRadius(-4));
+  $('btnElRadiusUp')?.addEventListener('click', () => adjustActiveRadius(4));
   $('btnElReplaceImg')?.addEventListener('click', () => $('elReplaceImgInput')?.click());
   $('elReplaceImgInput')?.addEventListener('change', (e) => {
     const f = e.target.files?.[0];
     if (f) replaceImageInSelectedSection(f);
     e.target.value = '';
   });
-  $('btnElNudgeLeft')?.addEventListener('click', () => nudgeActiveInlineEl(-8, 0));
-  $('btnElNudgeRight')?.addEventListener('click', () => nudgeActiveInlineEl(8, 0));
-  $('btnElNudgeUp')?.addEventListener('click', () => nudgeActiveInlineEl(0, -8));
-  $('btnElNudgeDown')?.addEventListener('click', () => nudgeActiveInlineEl(0, 8));
-  $('btnElResetPos')?.addEventListener('click', () => nudgeActiveInlineEl(0, 0, true));
+  $('btnElNudgeLeft')?.addEventListener('click', () => { nudgeActiveInlineEl(-8, 0); markDomDirty(); });
+  $('btnElNudgeRight')?.addEventListener('click', () => { nudgeActiveInlineEl(8, 0); markDomDirty(); });
+  $('btnElNudgeUp')?.addEventListener('click', () => { nudgeActiveInlineEl(0, -8); markDomDirty(); });
+  $('btnElNudgeDown')?.addEventListener('click', () => { nudgeActiveInlineEl(0, 8); markDomDirty(); });
+  $('btnElResetPos')?.addEventListener('click', () => { nudgeActiveInlineEl(0, 0, true); markDomDirty(); });
 
   // 컬러 레퍼런스 팔레트 바인딩
   const bindColorInput = (id, key) => {
