@@ -910,9 +910,9 @@ export function renderBlueprintToHtml(
     .ev-boxed-wrap { width: ${isPcBoxed ? '1180px' : '100%'}; max-width: ${isPcBoxed ? '1180px' : '100%'}; margin: 0 auto; background: ${t.bg}; overflow: hidden; }
     .ev-inner { width: ${isPcBoxed ? '100%' : '1180px'}; max-width: 1180px; margin: 0 auto; padding: 0 60px; }
 
-    /* === HERO VARIANTS (Samsung-style Seamless BG + Flexible Text Position) === */
-    .m-hero-card-sec { width: 100%; background: ${t.bg}; padding: 36px 0 28px; }
-    .m-hero-banner-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 44px; min-height: 410px; padding: 56px 68px; border-radius: 30px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; box-shadow: 0 22px 54px rgba(15,23,42,0.10); overflow: hidden; }
+    /* === HERO VARIANTS (Samsung-style Seamless BG + DESIGN.md v2.2 KV Max Height 980px) === */
+    .m-hero-card-sec { width: 100%; max-height: 980px; background: ${t.bg}; padding: 36px 0 28px; overflow: hidden; }
+    .m-hero-banner-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 44px; min-height: 410px; max-height: 916px; padding: 56px 68px; border-radius: 30px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; box-shadow: 0 22px 54px rgba(15,23,42,0.10); overflow: hidden; }
     .m-hero-banner-card.m-hero-pos-left { flex-direction: row-reverse; }
     .m-hero-banner-card.m-hero-banner-bottom { flex-direction: column; text-align: center; gap: 32px; padding: 52px 56px 44px; }
     .m-hero-banner-card.m-hero-banner-bottom .m-hero-banner-copy { text-align: center; max-width: 780px; }
@@ -924,7 +924,7 @@ export function renderBlueprintToHtml(
     .m-hero-banner-visual { width: 380px; height: 290px; flex-shrink: 0; border-radius: 24px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
     .m-hero-banner-visual-wide { width: 100%; height: 340px; }
 
-    .m-hero { width: 100%; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; position: relative; overflow: hidden; }
+    .m-hero { width: 100%; max-height: 980px; background: ${t.heroBgGradient}; color: ${t.heroTextColor}; position: relative; overflow: hidden; }
     .m-hero-split { padding: 88px 0 84px; }
     .m-hero-split-grid { display: flex; align-items: center; justify-content: space-between; gap: 44px; }
     .m-hero-split-grid.m-hero-pos-left { flex-direction: row-reverse; }

@@ -6,8 +6,52 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=39';
-import { renderBlueprintToHtml } from './module-renderer.js?v=39';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=40';
+import { renderBlueprintToHtml } from './module-renderer.js?v=40';
+
+// DESIGN.md v2.2 (Page 7 아트 디렉션) — 추구하는 6가지 디자인 무드 · 구도 · 광원 · 재질 디렉션
+export const MOOD_ART_DIRECTION_MAP = {
+  '정제된 제품 화보': {
+    blueprintKo:
+      '정제된 제품 화보 (Apple·카카오뱅크 기준): 밝고 조용한 여백 한가운데 제품의 선과 실루엣이 또렷하게 서도록 설계. 금속 테두리의 가느다란 반사광과 유리 면을 따라 흐르는 부드러운 빛, 최소화된 장식, 절제된 중립 톤 + 본문은 깔끔한 화이트/그레이 위계.',
+    imageEn:
+      'Refined editorial product studio photography (Apple / KakaoBank aesthetic). Abundant quiet bright neutral negative space surrounding a razor-sharp hero product silhouette. Delicate thin specular rim highlight along metallic edges and soft diffused light gliding across glass surfaces. Minimalist matte floor with darkest contact shadow directly under base fading softly outward. Zero floating clutter, zero stars or confetti.',
+  },
+  '경쾌한 선물': {
+    blueprintKo:
+      '경쾌한 선물 (멤버십 초대·파파고 기준): 따뜻한 흰 바탕 위, 봉투가 열리거나 캐릭터/선물이 고개를 내미는 동적 순간을 포착. 반듯한 제목 주변에서 주인공만 경쾌하게 비스듬히 움직이며 부드러운 무광 몸체 + 작은 유광 포인트를 조합. 지워도 의미가 같은 별·동전 남발 금지.',
+    imageEn:
+      'Playful gift & invitation 3D studio scene (Papago / Membership invite aesthetic). Warm clean off-white studio surface capturing a dynamic action moment such as an opening gift envelope or cheerful tilted focal object. Soft tactile matte-finish main body paired with small crisp glossy accent details. Single warm overhead directional light, grounded contact shadows, clean uncluttered composition with zero random scattered stars or coins.',
+  },
+  '강한 혜택': {
+    blueprintKo:
+      '강한 혜택 (블랙프라이데이·넾다세일 기준): 짧은 강렬한 제목과 덩어리감 있는 상품을 포스터처럼 결합. 어두운 배경 면 위에 강조색 단 하나를 선명하게 쓰고, 빛은 제품 뒤나 혜택 지점에만 집중. 본문으로 내려오면 어두운 배경 빛을 걷고 금액과 버튼에만 강조색을 남겨 가독성 확보.',
+    imageEn:
+      'High-impact bold deal poster visual (Black Friday / Mega Sale aesthetic). Deep dark obsidian/navy studio stage with ONE vivid accent color light. Dramatic sculpted rim-light and focused spotlight behind a solid, heavy flagship hero product creating unmistakable volume and authority. Crisp dark-surface reflection and contact shadow, generous clean dark negative space reserved for high-contrast headline typography.',
+  },
+  '친절한 서비스': {
+    blueprintKo:
+      '친절한 서비스 (에이닷·전자문서 기준): 제목과 실제 서비스 기능이 같은 축에 놓이고 대화·알림·결제 같은 결과 순간을 전면에 배치. 화면 속 정보와 UI 모티프는 또렷하게, 주변 면은 차분한 라이트 블루/화이트로 정리. 조작부를 가리는 장식 제거.',
+    imageEn:
+      'Friendly modern digital service visual (A.dot / Smart Utility aesthetic). Clean bright soft-blue/ivory studio space showcasing a sleek tactile 3D device/service motif or clean abstract UI card gesture symbolizing an intuitive result moment. Calm understated surrounding surface, uniform soft daylight, unified rounded corner radii, zero noisy props obstructing focal clarity.',
+  },
+  '몰입감 있는 콘텐츠': {
+    blueprintKo:
+      '몰입감 있는 콘텐츠 (네넷다이닝·스포티파이 기준): 인물 시선이나 오브제 방향을 따라 제목으로 시선이 자연스럽게 흐르게 구도 설계. 어두운 배경과 사진 그림자를 경계 없이 자연스럽게 연결하고 사진 고유의 색감을 살리며 장면 사이에 넉넉한 여백으로 호흡.',
+    imageEn:
+      'Immersive editorial media & lifestyle photography (Spotify / Cinema Campaign aesthetic). Atmospheric dark-toned studio lighting where natural subject shadows blend seamlessly into the deep background canvas. Subject gaze and visual directional lines guide the viewer eye gently toward the clean headline zone. Rich authentic filmic color grading, generous breathing room, zero artificial plastic glare.',
+  },
+  '풍성한 시즌 장면': {
+    blueprintKo:
+      '풍성한 시즌 장면 (삼성 겨울 프로모션·BIG 멤버십데이 기준): 여러 제품과 계절 소품이 하나의 물리적 바닥(눈·패브릭·테이블)을 공유하고, 시선이 제품에서 제품으로 흐르도록 방향을 살짝 엇갈리게 배치. 계절감은 바닥 질감과 빛의 온도로 만들고 본문에는 포인트 색·곡선만 남겨 정보와 경쟁 금지.',
+    imageEn:
+      'Abundant seasonal tabletop showcase (Samsung Holiday Promotion aesthetic). Multiple flagship products and curated seasonal props resting together on ONE continuous tactile ground surface (soft snow, warm linen, or seasonal studio floor), arranged with subtly staggered angles guiding the eye from product to product. Seasonal mood built purely through floor texture, natural light temperature, and unified directional contact shadows, leaving a completely smooth open zone for typography.',
+  },
+};
+
+export function getMoodArtDirectionHint(mood = '') {
+  return MOOD_ART_DIRECTION_MAP[mood] || null;
+}
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -350,8 +394,8 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
     "highlightColor": "rgba(255, 64, 78, 0.16)"
   },
   "imagePrompts": {
-    "kv": "Detailed English 3D studio render prompt (3-4 sentences). MUST directly visualize the designer's custom directing (e.g. a glossy 3D shopping basket overflowing with floating percent badges, coupons, gift boxes, coins, and crystal lightning bolts) and match the reference moodboard colors/lighting. Cinema4D Octane render, soft studio light, clean composition. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS.",
-    "feature": "Detailed English 3D studio object prompt for asymmetric-hub or event-banner visual. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS."
+    "kv": "Structured English commercial studio visual prompt following the 5-step formula: [1. Hero subject state & action direction facing/guiding toward copy] -> [2. Camera angle & eye-level/tabletop perspective] -> [3. Foreground/background depth & unified ground surface] -> [4. Single cohesive light source & one material family] -> [5. Smooth, reflection-free, pattern-free negative space reserved for headline typography]. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS, NO LOGOS, NO RANDOM FLOATING CLUTTER.",
+    "feature": "Structured English 3D/studio object prompt for asymmetric-hub or event-banner visual matching the campaign material family & light direction. STRICTLY NO TEXT, NO LETTERS, NO NUMBERS."
   },
   "hero": {
     "eyebrow": "상단 배지 (기획서에 없으면 빈 문자열)",
@@ -384,24 +428,38 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
    {"type":"faq-accordion","title":"자주 묻는 질문","faqs":[{"q":"주간 특가 모델은 언제 변경되나요?","a":"주간 특가는 매주 운영되며, 대상 모델과 판매 기간은 주간 특가 영역에서 확인할 수 있어요."},{"q":"품절된 상품은 다시 구매할 수 있나요?","a":"재고 소진 모델은 재입고 시점에 따라 재오픈될 수 있어요."},{"q":"다른 혜택과 중복으로 받을 수 있나요?","a":"일부 제휴 프로모션에 따라 중복 여부가 달라질 수 있어요."}]}
 8. bento-benefits | 9. product-receipts | 10. coupon-tickets | 11. event-banner | 12. steps-guide
 
-[TDS DESIGN.md v2.0 핵심 디자인 전용 지침 — PC 상세 38종 실무 분석 기준]
-- **내용 잠금**: 기획서의 제목·본문·기호·띄어쓰기·금액·기간·제품명·조건·유의사항·버튼명·개수·순서를 보존하세요. 임의로 요약·교정하거나 없는 배지·CTA·섹션을 지어내지 마세요.
-- **제작 메모 분리**: 기획서의 페이지 번호, 빨간 주석, 화살표, 링크 주소, 동작 설명은 제작 지시로만 처리하고 화면 노출 문구에 넣지 마세요.
-- **유형별 시작 팔레트 (배경 / 제목 / 포인트)** — 레퍼런스가 없을 때 기획서 성격에 가장 가까운 유형을 선택하세요:
-  · 신제품·사전예약: #F6F6F8 / #151518 / #3617CE (상단 모델명 + 하단 기기 실루엣)
-  · 금액·요금제: #2446D8 / #FFFFFF / #DEFF62 (강조색은 핵심 금액에 집중)
-  · 사은품·결합: #F5FBD9 / #20291C / #12633D (대표 사은품 강조 + 선택 조건 인접 배치)
-  · 시즌·타깃: #8F2019 / #FFF8ED / #FFD577 (날짜·장소·상황 무드 연출)
-  · 참여·추첨: #3522AD / #FFFFFF / #FFE169 (행동 유도 장치 중심)
-  · AI·서비스: #EFF3FF / #161D39 / #3649BF (심벌 + 기능 소품)
-  · 카드·다상품 비교: #F4F5F8 / #181A20 / #3617CE (카드 크기·기준선·할인 열 통일)
-- **KV 한 장면 완성 & 본문 연속성**: 캠페인당 재질 1계열 통일, 바닥에 닿는 자연스러운 그림자(모든 오브젝트에 동일 드롭섀도 복제 금지), 한글·금액·버튼은 생성 이미지에 절대 넣지 말고 편집 레이어에 배치하세요. KV 특징 2가지를 본문까지 이어가되 표·유의사항에서는 배경 질감을 걷어내세요.
-- **공식 TDS 디자인시스템 V2.0 컬러 토큰** (기획전 캠페인 컬러는 각 기획전 콘셉트·레퍼런스에 따라 자유롭게 변주하되, 기본 UI·텍스트·구분선·중립 CTA는 공식 라이브러리 토큰을 사용):
-  · Primary: TB #3617CE (브랜드 메인/CTA), TR #FF404E (브랜드 레드/포인트)
-  · Secondary: P60 #7F6BE1, P50 #A196DA
-  · Third: B100 #007EFF (Link), B80 #002886, B60 #0F005B, B40 #434159, R80 #F5202F (Error), R70 #F86253
-  · Gray Scale: G100 #000000 (강조 타이틀), G90 #222222 (본문 기본), G80 #4A4A4A (서브), G60 #5E5E5E (보조·유의사항), G50 #888888, G40 #9E9E9E, G20 #CCCCCC (라인), G10 #EEEEEE (연한 라인), G00 #FFFFFF (배경), BG #F5F5F5 / #F2F2F2 (회색면)
-  · 본문 대비 4.5:1 이상 유지.
+[TDS DESIGN.md v2.2 핵심 아트 디렉션 — 공통 규격 · 기획전 38종 · Page 7 추구 스타일]
+- **핵심 원칙**: **"첫 장면은 강하게, 본문은 읽기 쉽게"** — KV는 주제를 한눈에 각인시키고, 본문으로 내려갈수록 배경 질감·장식을 걷어내어 혜택·금액·조건이 최우선으로 읽히게 설계하세요.
+- **KV 높이 상한 규격**: PC 전폭형(1920) · 고정폭형(1180) 기준 943px(최대 980px 초과 금지), 모바일(720) 기준 960px(최대 980px 초과 금지). 내용이 짧을 때 980px까지 억지로 늘리지 마세요.
+- **내용 잠금 & 제작 메모 분리**: 기획서의 제목·본문·기호·띄어쓰기·금액·기간·제품명·조건·유의사항·버튼명·개수·순서를 보존하고 없는 배지·CTA·섹션을 지어내지 마세요. 페이지 번호·빨간 주석·화살표·동작 설명은 화면 노출 문구에서 제외하세요.
+- **추구하는 6가지 디자인 무드 (Page 7 아트 디렉션)** — 선택된 무드 또는 기획서 성격에 가장 가까운 무드를 적용하세요:
+  1. 정제된 제품 화보 (Apple·카카오뱅크): 밝고 조용한 여백 중앙에 제품 선·실루엣 또렷, 금속 테두리 얇은 반사광·유리 부드러운 빛.
+  2. 경쾌한 선물 (멤버십 초대·파파고): 따뜻한 흰 바탕, 봉투가 열리거나 캐릭터가 고개를 내미는 동적 순간, 부드러운 무광 몸체 + 작은 유광 포인트.
+  3. 강한 혜택 (블랙프라이데이·넾다세일): 짧은 제목 + 덩어리감 있는 상품 포스터 결합, 어두운 면에 강조색 하나 집중, 본문은 빛을 걷고 금액·CTA에만 강조색.
+  4. 친절한 서비스 (에이닷·전자문서): 제목과 실제 기능 같은 축, 대화·알림·결제 결과 순간 전면 배치, 주변 면 차분하게.
+  5. 몰입감 있는 콘텐츠 (네넷다이닝·스포티파이): 인물 시선·포스터 방향이 제목으로 시선 유도, 어두운 배경과 사진 그림자 자연 연결, 장면 사이 여백 확보.
+  6. 풍성한 시즌 장면 (삼성 겨울 프로모션·BIG 멤버십데이): 제품과 계절 소품이 한 바닥 공유, 시선이 제품→제품으로 흐르게 방향 엇갈림, 계절감은 바닥 질감과 빛 온도로 표현.
+- **배치와 시선의 흐름 4원칙**:
+  · 중앙에 모으기: 제목 마지막 줄과 주인공 윗면 사이 자연스러운 틈, 비대칭 제품은 실제 보이는 무게중심 기준 정렬.
+  · 좌우로 마주 보기: 텍스트·제품 나란히 배치 시 제품 앞면·시선·손끝이 카피 쪽을 향하게 (단, 로고·카메라 배열 좌우 반전 금지!).
+  · 겹쳐서 묶기: 대표 제품은 가장 또렷한 앞쪽, 뒤 제품은 차별 포인트(색상·힌지·카메라)만 노출 / 동등 비교 상품은 겹침 풀고 바닥선 정렬.
+  · 장면을 이어 주기: KV 하단의 곡선·빛 방향·배경색 중 하나를 다음 섹션 첫머리에 연결하되 조건 읽기 시작 지점에서 장식 중지.
+- **이미지 요소 선택 & 군더더기 금지**:
+  · 주인공(제목을 가려도 주제가 읽히는 대상) + 행동 요소(열리는 봉투·맞닿는 카드·눌린 화면 등 동사 표현, 이유 없이 둥둥 뜨기 금지) + 분위기 요소(바닥 질감·빛 온도).
+  · **별·코인·리본 같은 장식을 지워도 의미가 같다면 과감히 제거하세요!** (디자이너가 명시 요청한 경우 제외)
+  · 장식이 클릭 버튼처럼 오해되지 않게 테두리·그림자 절제.
+- **촬영·그래픽·타이포 일관성**:
+  · 캠페인당 재질 1계열·광원 방향·원근·모서리 둥글기 통일.
+  · 접점 그림자는 바닥에 닿는 지점이 가장 진하고 바깥으로 부드럽게 풀어지게 (모든 오브제에 동일 드롭섀도 복제 금지).
+  · 밝은 제품은 윤곽 옆을 살짝 어둡게, 어두운 제품은 가장자리 림라이트. 투명 재질은 가장자리 두께에만 색을 모으고 본체는 배경 투과.
+  · 타이포는 굵기·색·입체 효과 중 동시에 강하면 한 가지만 남기고, 한글·금액·버튼은 생성 이미지에 절대 넣지 말고 편집 레이어에 배치.
+- **imagePrompts.kv 구조화 작성 공식 (반드시 이 5단계 순서로 영문 작성)**:
+  [1. 주인공 상태·행동 방향] → [2. 카메라 시점] → [3. 전경·배경 관계 및 공유 바닥] → [4. 단일 광원·재질 1계열] → [5. 문구를 얹을 반사·무늬 없는 깨끗한 빈 공간]
+- **유형별 시작 팔레트 (배경 / 제목 / 포인트)** — 레퍼런스가 없을 때 기획서 성격에 맞춰 시작:
+  · 신제품·사전예약: #F6F6F8 / #151518 / #3617CE | 금액·요금제: #2446D8 / #FFFFFF / #DEFF62 | 사은품·결합: #F5FBD9 / #20291C / #12633D | 시즌·타깃: #8F2019 / #FFF8ED / #FFD577 | 참여·추첨: #3522AD / #FFFFFF / #FFE169 | AI·서비스: #EFF3FF / #161D39 / #3649BF | 카드·다상품: #F4F5F8 / #181A20 / #3617CE.
+- **공식 TDS 디자인시스템 V2.0 컬러 토큰** (기획전 캠페인 컬러는 자유 변주하되 기본 UI·텍스트·구분선은 공식 라이브러리 준수):
+  · Primary: TB #3617CE, TR #FF404E | Secondary: P60 #7F6BE1, P50 #A196DA | Third: B100 #007EFF (Link), B80 #002886, B60 #0F005B, B40 #434159, R80 #F5202F (Error), R70 #F86253
+  · Gray Scale: G100 #000000, G90 #222222 (본문), G80 #4A4A4A, G60 #5E5E5E (보조·유의사항), G50 #888888, G40 #9E9E9E, G20 #CCCCCC, G10 #EEEEEE, G00 #FFFFFF, BG #F5F5F5 / #F2F2F2 (본문 대비 4.5:1 이상).
 
 [절대 준수 규칙]
 1. 기획서의 **모든 섹션을 순서대로 빠짐없이 1:1**로 출력하세요! (예: 8개 섹션 기획서 = hero 1개 + sections 7개. 단 1개도 누락·병합 금지!)
@@ -494,7 +552,7 @@ export async function generateGeminiImageDirect({
     )
   ).filter(Boolean);
   const ratioNote = aspectRatio === '16:9' ? 'Wide 16:9 horizontal widescreen hero banner composition.' : '';
-  const strictPrompt = `${prompt}\n\n${ratioNote}\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks, NO rectangular inner frames or card borders anywhere in the image. Clean studio lighting, sharp focus.`;
+  const strictPrompt = `${prompt}\n\n${ratioNote}\nART DIRECTION & QUALITY RULES (DESIGN.md v2.2): Pure commercial photography / cohesive 3D studio artwork ONLY. Maintain ONE unified light source, consistent perspective, and ONE cohesive material family across all elements. Ground objects naturally with contact shadows darkest at surface touch and fading softly outward (no identical pasted drop shadows). Avoid gratuitous floating clutter (no random stars, confetti, or coins unless explicitly requested). Keep the text-placement zone smooth, matte, reflection-free, and unpatterned. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks, NO rectangular inner frames or card borders anywhere in the image.`;
   let lastError = '';
 
   const nativeModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
@@ -592,7 +650,7 @@ async function discoverOpenAiImageModels(apiKey) {
 export async function generateOpenAiImageDirect({ apiKey, prompt, aspectRatio = '16:9' }) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'OpenAI API 키가 비어 있습니다.' };
   const isWide = aspectRatio === '16:9';
-  const strictPrompt = `${prompt} ${isWide ? 'Wide 16:9 horizontal widescreen hero banner canvas, seamless full-bleed background with NO inner boxes or borders.' : ''} Pure commercial 3D studio render artwork only, clean composition, vibrant soft lighting. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
+  const strictPrompt = `${prompt} ${isWide ? 'Wide 16:9 horizontal widescreen hero banner canvas, seamless full-bleed background with NO inner boxes or borders.' : ''} Commercial studio art direction: single unified light source, one cohesive material family, natural grounded contact shadows darkest where touching surface and fading softly outward, smooth reflection-free negative space for copy, zero gratuitous floating stars or clutter unless explicitly requested. Strictly NO text, NO letters, NO numbers, NO words, NO logos, NO watermarks.`;
   const errors = [];
 
   // 1) 사용자 OpenAI 계정에서 실제 활성화된 최신 이미지 모델 자동 탐색 + 최신 2026 모델 우선 폴백
@@ -688,18 +746,18 @@ export async function generateAiImageDirect({
 
 export function buildSamsungKvCompositionHint(kvPlacement = 'bg-seamless', kvTextAlign = 'left') {
   if (kvPlacement === 'card-box') {
-    return ' Isolated 3D commercial hero product object centered cleanly on a cohesive studio backdrop.';
+    return ' Isolated commercial hero product object centered cleanly on a cohesive studio backdrop with natural grounded contact shadow and crisp silhouette, zero inner borders.';
   }
   if (kvTextAlign === 'right') {
-    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The RIGHT 44% of the frame is completely clean, empty, smooth negative space in the background tone reserved for headline typography. The LEFT 56% features the 3D hero objects arranged organically directly on the exact same seamless background surface with soft natural studio shadows. Unified single canvas, NO inner box, NO card frame, NO borders.';
+    return ' Wide 16:9 seamless full-bleed commercial hero banner canvas. The RIGHT 44% of the frame is completely clean, smooth, reflection-free, pattern-free negative space reserved for headline typography. The LEFT 56% features the hero subject oriented so its front face or visual sightline subtly faces right toward the headline zone, resting naturally on the shared ground surface with darkest contact shadow at touch fading softly outward. Unified single canvas, NO inner box, NO card frame, NO borders.';
   }
   if (kvTextAlign === 'top') {
-    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The UPPER 42% of the frame is completely clean, empty, smooth negative space in the background tone reserved for top-centered headline typography. The LOWER 58% showcases the 3D hero objects arranged organically directly on the exact same seamless background surface with soft studio shadows. Unified single canvas, NO inner box, NO borders.';
+    return ' Wide 16:9 seamless full-bleed commercial hero banner canvas. The UPPER 42% of the frame is completely clean, smooth, reflection-free, pattern-free negative space reserved for top-centered headline typography, leaving breathing room above the hero subject top edge. The LOWER 58% showcases the hero subject centered by visual weight on a unified ground surface with soft natural contact shadows. Unified single canvas, NO inner box, NO borders.';
   }
   if (kvTextAlign === 'center') {
-    return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The CENTER has calm uncluttered breathing room for centered overlay typography, while 3D hero objects are arranged gracefully around the left, right, and lower periphery on the exact same seamless background surface. NO inner box, NO borders.';
+    return ' Wide 16:9 seamless full-bleed commercial hero banner canvas. The CENTER holds calm, reflection-free, uncluttered negative space for centered overlay typography, while hero visual elements frame the periphery gracefully with unified directional lighting on the exact same seamless surface. NO inner box, NO borders.';
   }
-  return ' Wide 16:9 Samsung-style seamless full-bleed commercial hero banner background. The LEFT 44% of the frame is completely clean, empty, smooth negative space in the background tone reserved for headline typography. The RIGHT 56% features the 3D hero objects arranged organically directly on the exact same seamless background surface with soft natural studio shadows. Unified single canvas, NO inner box, NO card frame, NO borders.';
+  return ' Wide 16:9 seamless full-bleed commercial hero banner canvas. The LEFT 44% of the frame is completely clean, smooth, reflection-free, pattern-free negative space reserved for headline typography. The RIGHT 56% features the hero subject oriented so its front face or visual sightline subtly faces left toward the headline zone (without mirroring logos or camera arrays), resting naturally on the shared ground surface with darkest contact shadow at touch fading softly outward. Unified single canvas, NO inner box, NO card frame, NO borders.';
 }
 
 export async function callAiClientDirect({
@@ -767,11 +825,15 @@ export async function callAiClientDirect({
     ? `[첨부 레퍼런스 ${normalizedRefs.length}장 — 역할별로 정확히 구분해 반영하세요]\n${refSummaryLines.join('\n')}\n`
     : '';
 
+  const moodArtDir = getMoodArtDirectionHint(mood);
+  const moodBlock = mood && mood !== 'AI 자유 제안'
+    ? `[선호 무드]: ${mood}${moodArtDir ? `\n[선택된 Page 7 아트 디렉션 가이드]: ${moodArtDir.blueprintKo}` : ''}\n`
+    : '';
   const userPrompt = instruction
     ? `[수정 요청]\n${instruction}${targetSectionNotice}\n${colorPromptNotice}${refNotice}\n[기존 설계도 JSON]\n${
         currentBlueprint ? JSON.stringify(currentBlueprint) : '(없음)'
       }\n\n[원본 기획서]\n${specText}\n\n위 수정 요청만 정교하게 반영해 최신 설계도 JSON을 반환하세요.`
-    : `${mood && mood !== 'AI 자유 제안' ? `[선호 무드]: ${mood}\n` : ''}${
+    : `${moodBlock}${
         customPrompt ? `[디자이너 추가 디렉팅]: ${customPrompt}\n` : ''
       }${colorPromptNotice}${refNotice}[피그마 기획서]\n${specText}`;
 
@@ -924,13 +986,14 @@ export async function callAiClientDirect({
     );
     const kvBasePrompt =
       blueprint?.imagePrompts?.kv ||
-      `High-end 3D commercial studio render key visual for Korean flagship smartphone promotion, glossy 3D objects, clean pastel lighting`;
+      `High-end commercial studio photography key visual for Korean flagship smartphone promotion, clean editorial lighting, cohesive material family`;
+    const moodImageHint = moodArtDir ? ` Art direction mood: ${moodArtDir.imageEn}` : '';
     const colorHint = colorPalette
       ? ` Dominant color palette: ${colorPalette.primary} and ${colorPalette.accent} on a clean ${colorPalette.tint} background.`
       : '';
     const placementHint = buildSamsungKvCompositionHint(kvPlacement, kvTextAlign);
     const refineVisualHint = instruction && targetSection?.index === 'hero' ? `. Visual request: ${instruction}` : '';
-    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint}`;
+    const kvPrompt = `${kvBasePrompt}${moodImageHint}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint}`;
     const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([

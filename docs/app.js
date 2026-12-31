@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=39';
+} from './figma-bridge.js?v=40';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -13,10 +13,11 @@ import {
   callAiClientDirect,
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
+  getMoodArtDirectionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=39';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=39';
-import { renderBlueprintToHtml } from './module-renderer.js?v=39';
+} from './client-engine.js?v=40';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=40';
+import { renderBlueprintToHtml } from './module-renderer.js?v=40';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
@@ -2458,14 +2459,16 @@ async function regenerateKvImageOnly() {
   const basePrompt =
     state.currentBlueprint?.imagePrompts?.kv ||
     `High-end studio 3D commercial product visual for ${state.currentTitle}, vibrant lighting, clean background`;
+  const moodDir = getMoodArtDirectionHint(state.mood);
+  const moodHint = moodDir ? ` Art direction mood: ${moodDir.imageEn}` : '';
   const colorHint = state.lockColorPalette
     ? ` Dominant color palette: ${state.colorPalette.primary} and ${state.colorPalette.accent} on a clean ${state.colorPalette.tint} background.`
     : '';
   const compHint = buildSamsungKvCompositionHint(state.kvPlacement, state.kvTextAlign);
   const kvAspectRatio = state.kvPlacement === 'card-box' ? '4:3' : '16:9';
   const variationPrompt = userKvPrompt
-    ? `High-end commercial 3D studio key visual: ${userKvPrompt}. Context: ${state.currentTitle}.${colorHint}${compHint} (seed ${Date.now() % 997})`
-    : `${basePrompt}.${colorHint}${compHint} Fresh alternative camera angle and dynamic studio lighting composition (seed ${Date.now() % 997})`;
+    ? `High-end commercial studio key visual: ${userKvPrompt}. Context: ${state.currentTitle}.${moodHint}${colorHint}${compHint} (seed ${Date.now() % 997})`
+    : `${basePrompt}.${moodHint}${colorHint}${compHint} Fresh alternative camera angle and refined studio lighting composition (seed ${Date.now() % 997})`;
 
   const btn = $('btnRegenKvImage');
   btn.disabled = true;
