@@ -6,8 +6,8 @@
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=28';
-import { renderBlueprintToHtml } from './module-renderer.js?v=28';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=29';
+import { renderBlueprintToHtml } from './module-renderer.js?v=29';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -451,14 +451,48 @@ async function toBase64Parts(imageUrlOrDataUrl) {
   }
 }
 
+function normalizeRefList(referenceImages = [], referenceImageDataUrl = null) {
+  const list = Array.isArray(referenceImages)
+    ? referenceImages
+        .filter((r) => r && r.dataUrl)
+        .slice(0, 5)
+        .map((r) => ({
+          role: ['visual', 'mood', 'ui'].includes(r.role) ? r.role : 'visual',
+          dataUrl: r.dataUrl,
+        }))
+    : [];
+  if (!list.length && referenceImageDataUrl) {
+    list.push({ role: 'mood', dataUrl: referenceImageDataUrl });
+  }
+  return list;
+}
+
+const REF_ROLE_GUIDE_KO = {
+  visual: '[비주얼 레퍼런스] KV 3D 오브제 형태·재질·구도·연출을 이 이미지 기준으로 설계하고 imagePrompts.kv에 구체적으로 반영하세요 (문구 복사 금지).',
+  mood: '[무드 레퍼런스] 전체 색감·조명·배경 명암·톤앤매너를 이 이미지에서 추출해 theme 팔레트와 분위기에 최우선 반영하세요.',
+  ui: '[UI 레퍼런스] 카드·버튼·배지·타이포 위계·여백 밀도 스타일을 이 이미지처럼 정교하게 설계하세요 (단, 원본 기획서 섹션 구조와 문구는 100% 유지).',
+};
+
 export async function generateGeminiImageDirect({
   apiKey,
   prompt,
   referenceImageDataUrl = null,
+  referenceImages = [],
   aspectRatio = '16:9',
 }) {
   if (!apiKey || !prompt) return { dataUrl: null, error: 'API 키 또는 이미지 프롬프트가 비어 있습니다.' };
-  const referenceImageData = await toBase64Parts(referenceImageDataUrl);
+  const normalizedRefs = normalizeRefList(referenceImages, referenceImageDataUrl);
+  // KV 이미지 생성 시 비주얼/무드 레퍼런스를 우선 사용 (순수 UI 와이어프레임이 3D 아트에 섞이지 않도록 분리)
+  const kvRefs = normalizedRefs.filter((r) => r.role === 'visual' || r.role === 'mood').slice(0, 3);
+  const selectedRefs = kvRefs.length ? kvRefs : normalizedRefs.slice(0, 2);
+  const refParts = (
+    await Promise.all(
+      selectedRefs.map(async (r) => {
+        const b64 = await toBase64Parts(r.dataUrl);
+        return b64 ? { role: r.role, ...b64 } : null;
+      })
+    )
+  ).filter(Boolean);
   const ratioNote = aspectRatio === '16:9' ? 'Wide 16:9 horizontal widescreen hero banner composition.' : '';
   const strictPrompt = `${prompt}\n\n${ratioNote}\nIMPORTANT RULES: Pure commercial 3D studio visual / photography artwork ONLY. Strictly NO text, NO letters, NO numbers, NO typography, NO Korean or English characters, NO logos, NO watermarks, NO rectangular inner frames or card borders anywhere in the image. Clean studio lighting, sharp focus.`;
   let lastError = '';
@@ -467,11 +501,13 @@ export async function generateGeminiImageDirect({
   for (const m of nativeModels) {
     try {
       const parts = [{ text: strictPrompt }];
-      if (referenceImageData) {
-        parts.push({
-          text: 'Match the color mood, lighting, and visual style of this reference image (do NOT copy any text from it):',
-        });
-        parts.push({ inline_data: { mime_type: referenceImageData.mimeType, data: referenceImageData.base64 } });
+      for (const ref of refParts) {
+        const roleInstruction =
+          ref.role === 'visual'
+            ? 'VISUAL REFERENCE — Match the 3D object style, material finish, lighting realism, and artistic composition of this image (do NOT copy any text or UI):'
+            : 'MOOD & COLOR REFERENCE — Match the color palette, atmospheric tone, and studio lighting mood of this image (do NOT copy any text or UI):';
+        parts.push({ text: roleInstruction });
+        parts.push({ inline_data: { mime_type: ref.mimeType, data: ref.base64 } });
       }
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -641,12 +677,13 @@ export async function generateAiImageDirect({
   apiKey,
   prompt,
   referenceImageDataUrl = null,
+  referenceImages = [],
   aspectRatio = '16:9',
 }) {
   if (provider === 'openai') {
     return generateOpenAiImageDirect({ apiKey, prompt, aspectRatio });
   }
-  return generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl, aspectRatio });
+  return generateGeminiImageDirect({ apiKey, prompt, referenceImageDataUrl, referenceImages, aspectRatio });
 }
 
 export function buildSamsungKvCompositionHint(kvPlacement = 'bg-seamless', kvTextAlign = 'left') {
@@ -678,6 +715,7 @@ export async function callAiClientDirect({
   priority = 'pc',
   previewImageUrl = null,
   referenceImageDataUrl = null,
+  referenceImages = [],
   colorPalette = null,
   generateAiImages = true,
   kvPlacement = 'bg-seamless',
@@ -717,15 +755,25 @@ export async function callAiClientDirect({
       }\n- **반드시 위 선택된 영역만 수정하고, 나머지 다른 모든 섹션과 카피·순서는 기존 설계도 JSON 그대로 100% 유지하세요!**\n- 선택된 영역이 hero이고 이미지/연출 수정 요청이면 imagePrompts.kv도 함께 업데이트하세요.`
     : '';
 
+  const normalizedRefs = normalizeRefList(referenceImages, referenceImageDataUrl);
+  const refSummaryLines = [];
+  const visualCount = normalizedRefs.filter((r) => r.role === 'visual').length;
+  const moodCount = normalizedRefs.filter((r) => r.role === 'mood').length;
+  const uiCount = normalizedRefs.filter((r) => r.role === 'ui').length;
+  if (visualCount) refSummaryLines.push(`- 비주얼 레퍼런스 ${visualCount}장: KV 3D 오브제·구도·재질 반영`);
+  if (moodCount) refSummaryLines.push(`- 무드 레퍼런스 ${moodCount}장: 색감·조명·톤앤매너 반영`);
+  if (uiCount) refSummaryLines.push(`- UI 레퍼런스 ${uiCount}장: 카드·버튼·배지·타이포 표현 스타일 반영`);
+  const refNotice = refSummaryLines.length
+    ? `[첨부 레퍼런스 ${normalizedRefs.length}장 — 역할별로 정확히 구분해 반영하세요]\n${refSummaryLines.join('\n')}\n`
+    : '';
+
   const userPrompt = instruction
-    ? `[수정 요청]\n${instruction}${targetSectionNotice}\n${colorPromptNotice}\n[기존 설계도 JSON]\n${
+    ? `[수정 요청]\n${instruction}${targetSectionNotice}\n${colorPromptNotice}${refNotice}\n[기존 설계도 JSON]\n${
         currentBlueprint ? JSON.stringify(currentBlueprint) : '(없음)'
       }\n\n[원본 기획서]\n${specText}\n\n위 수정 요청만 정교하게 반영해 최신 설계도 JSON을 반환하세요.`
     : `${mood && mood !== 'AI 자유 제안' ? `[선호 무드]: ${mood}\n` : ''}${
         customPrompt ? `[디자이너 추가 디렉팅]: ${customPrompt}\n` : ''
-      }${colorPromptNotice}${
-        referenceImageDataUrl ? '[스타일 레퍼런스 첨부됨]: 첨부 이미지의 색감·조명·3D 무드를 최우선 반영하세요.\n' : ''
-      }[피그마 기획서]\n${specText}`;
+      }${colorPromptNotice}${refNotice}[피그마 기획서]\n${specText}`;
 
   onProgress?.(
     targetSection
@@ -733,9 +781,14 @@ export async function callAiClientDirect({
       : '1/2단계: 기획서 와이어프레임 분석 & 1:1 모듈 설계 중...'
   );
 
-  const [figmaImage, referenceImage] = await Promise.all([
+  const [figmaImage, resolvedRefs] = await Promise.all([
     instruction ? Promise.resolve(null) : toBase64Parts(previewImageUrl),
-    toBase64Parts(referenceImageDataUrl),
+    Promise.all(
+      normalizedRefs.map(async (r) => {
+        const b64 = await toBase64Parts(r.dataUrl);
+        return b64 ? { role: r.role, ...b64 } : null;
+      })
+    ).then((arr) => arr.filter(Boolean)),
   ]);
 
   let text = '';
@@ -743,13 +796,13 @@ export async function callAiClientDirect({
     const m = model && !/^gpt-|^claude-/i.test(model) ? model : 'gemini-2.5-pro';
     const parts = [{ text: userPrompt }];
     if (figmaImage) {
-      parts.push({ text: '[첨부 1: 피그마 기획서/디자인 콘셉트 프레임]' });
+      parts.push({ text: '[첨부: 피그마 기획서/디자인 콘셉트 프레임]' });
       parts.push({ inline_data: { mime_type: figmaImage.mimeType, data: figmaImage.base64 } });
     }
-    if (referenceImage) {
-      parts.push({ text: '[첨부 2: 스타일 레퍼런스(무드보드) 이미지 — 색감과 무드를 적극 반영]' });
-      parts.push({ inline_data: { mime_type: referenceImage.mimeType, data: referenceImage.base64 } });
-    }
+    resolvedRefs.forEach((ref, idx) => {
+      parts.push({ text: `[레퍼런스 #${idx + 1}] ${REF_ROLE_GUIDE_KO[ref.role] || REF_ROLE_GUIDE_KO.visual}` });
+      parts.push({ inline_data: { mime_type: ref.mimeType, data: ref.base64 } });
+    });
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
@@ -776,7 +829,10 @@ export async function callAiClientDirect({
     const m = model && !/^gemini-|^claude-/i.test(model) ? model : 'gpt-4.1';
     const userContent = [{ type: 'text', text: userPrompt }];
     if (figmaImage) userContent.push({ type: 'image_url', image_url: { url: `data:${figmaImage.mimeType};base64,${figmaImage.base64}` } });
-    if (referenceImage) userContent.push({ type: 'image_url', image_url: { url: `data:${referenceImage.mimeType};base64,${referenceImage.base64}` } });
+    resolvedRefs.forEach((ref, idx) => {
+      userContent.push({ type: 'text', text: `[레퍼런스 #${idx + 1}] ${REF_ROLE_GUIDE_KO[ref.role] || REF_ROLE_GUIDE_KO.visual}` });
+      userContent.push({ type: 'image_url', image_url: { url: `data:${ref.mimeType};base64,${ref.base64}` } });
+    });
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -797,7 +853,10 @@ export async function callAiClientDirect({
   } else if (provider === 'anthropic') {
     const content = [];
     if (figmaImage) content.push({ type: 'image', source: { type: 'base64', media_type: figmaImage.mimeType, data: figmaImage.base64 } });
-    if (referenceImage) content.push({ type: 'image', source: { type: 'base64', media_type: referenceImage.mimeType, data: referenceImage.base64 } });
+    resolvedRefs.forEach((ref, idx) => {
+      content.push({ type: 'text', text: `[레퍼런스 #${idx + 1}] ${REF_ROLE_GUIDE_KO[ref.role] || REF_ROLE_GUIDE_KO.visual}` });
+      content.push({ type: 'image', source: { type: 'base64', media_type: ref.mimeType, data: ref.base64 } });
+    });
     content.push({ type: 'text', text: userPrompt });
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -875,13 +934,21 @@ export async function callAiClientDirect({
     const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([
-      generateAiImageDirect({ provider, apiKey, prompt: kvPrompt, referenceImageDataUrl, aspectRatio: kvAspectRatio }),
+      generateAiImageDirect({
+        provider,
+        apiKey,
+        prompt: kvPrompt,
+        referenceImageDataUrl,
+        referenceImages: normalizedRefs,
+        aspectRatio: kvAspectRatio,
+      }),
       hasFeatureModule && blueprint?.imagePrompts?.feature
         ? generateAiImageDirect({
             provider,
             apiKey,
             prompt: blueprint.imagePrompts.feature,
             referenceImageDataUrl,
+            referenceImages: normalizedRefs,
             aspectRatio: '4:3',
           })
         : Promise.resolve({ dataUrl: null }),

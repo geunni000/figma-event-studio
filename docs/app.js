@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=28';
+} from './figma-bridge.js?v=29';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=28';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=28';
-import { renderBlueprintToHtml } from './module-renderer.js?v=28';
+} from './client-engine.js?v=29';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=29';
+import { renderBlueprintToHtml } from './module-renderer.js?v=29';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -44,7 +44,9 @@ const state = {
   kvImgFit: 'cover', // 'cover' | 'contain'
   customNoticeGroups: null,
   generateAiImages: true,
-  referenceImageDataUrl: null,
+  activeRefRole: 'visual', // 'visual' | 'mood' | 'ui'
+  referenceImages: [], // max 5: [{ id, role, dataUrl }]
+  referenceImageDataUrl: null, // backward-compat primary ref
   lockColorPalette: false,
   colorPalette: {
     primary: '#3617CE',
@@ -1585,54 +1587,152 @@ function extractColorFromUploadedFile(file, applyImmediately = true) {
   reader.readAsDataURL(file);
 }
 
-function setReferenceImageFile(file) {
-  if (!file || !file.type?.startsWith('image/')) {
+const MAX_REF_IMAGES = 5;
+const REF_ROLE_LABELS = { visual: '비주얼', mood: '무드', ui: 'UI' };
+const REF_ROLE_ORDER = ['visual', 'mood', 'ui'];
+
+function syncPrimaryRefDataUrl() {
+  const visualOrMood =
+    state.referenceImages.find((r) => r.role === 'visual') ||
+    state.referenceImages.find((r) => r.role === 'mood') ||
+    state.referenceImages[0];
+  state.referenceImageDataUrl = visualOrMood?.dataUrl || null;
+}
+
+function renderReferenceList() {
+  syncPrimaryRefDataUrl();
+  const count = state.referenceImages.length;
+  const roleLabel = REF_ROLE_LABELS[state.activeRefRole] || '비주얼';
+  if ($('refCountBadge')) $('refCountBadge').textContent = `${count} / ${MAX_REF_IMAGES}`;
+
+  document.querySelectorAll('#refRoleSegment .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.refrole === state.activeRefRole);
+  });
+
+  const dz = $('refDropzone');
+  if (dz) dz.classList.toggle('is-full', count >= MAX_REF_IMAGES);
+  if ($('refDropLabel')) {
+    $('refDropLabel').textContent =
+      count >= MAX_REF_IMAGES
+        ? `✅ 최대 ${MAX_REF_IMAGES}장 첨부 완료 (기존 항목 삭제 후 추가 가능)`
+        : `🖼️ [${roleLabel}] 레퍼런스 추가 · 클릭 / 드래그 / Cmd+V`;
+  }
+
+  const wrap = $('refListWrap');
+  const grid = $('refListGrid');
+  if (!wrap || !grid) return;
+
+  if (!count) {
+    wrap.classList.add('hidden');
+    grid.innerHTML = '';
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  const vCnt = state.referenceImages.filter((r) => r.role === 'visual').length;
+  const mCnt = state.referenceImages.filter((r) => r.role === 'mood').length;
+  const uCnt = state.referenceImages.filter((r) => r.role === 'ui').length;
+  if ($('refSummaryText')) {
+    $('refSummaryText').textContent = `비주얼 ${vCnt} · 무드 ${mCnt} · UI ${uCnt} (태그 클릭=변경)`;
+  }
+
+  grid.innerHTML = '';
+  state.referenceImages.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'ref-card';
+    card.innerHTML = `
+      <img class="ref-card-img" src="${item.dataUrl}" alt="레퍼런스" />
+      <button type="button" class="ref-card-del" title="삭제">&times;</button>
+      <div class="ref-card-foot">
+        <button type="button" class="ref-role-pill is-${item.role}" title="클릭해서 비주얼·무드·UI 역할 변경">${REF_ROLE_LABELS[item.role] || '비주얼'}</button>
+      </div>
+    `;
+    card.querySelector('.ref-card-del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.referenceImages = state.referenceImages.filter((r) => r.id !== item.id);
+      renderReferenceList();
+    });
+    card.querySelector('.ref-role-pill').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = REF_ROLE_ORDER.indexOf(item.role);
+      item.role = REF_ROLE_ORDER[(idx + 1) % REF_ROLE_ORDER.length];
+      renderReferenceList();
+      showToast(`레퍼런스 역할을 [${REF_ROLE_LABELS[item.role]}]로 변경했습니다.`);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function addReferenceImageFiles(fileList, role = state.activeRefRole) {
+  const files = Array.from(fileList || []).filter((f) => f && f.type?.startsWith('image/'));
+  if (!files.length) {
     showToast('이미지 파일(PNG, JPG, WebP)만 첨부할 수 있습니다.');
     return;
   }
-  const reader = new FileReader();
-  reader.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const maxDim = 1024;
-      let w = img.naturalWidth || img.width;
-      let h = img.naturalHeight || img.height;
-      if (w > maxDim || h > maxDim) {
-        const ratio = Math.min(maxDim / w, maxDim / h);
-        w = Math.max(1, Math.round(w * ratio));
-        h = Math.max(1, Math.round(h * ratio));
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, w, h);
-      const compressed = canvas.toDataURL('image/jpeg', 0.84);
-      state.referenceImageDataUrl = compressed;
-      const thumb = $('refThumbImg');
-      if (thumb) thumb.src = compressed;
-      $('refEmptyView')?.classList.add('hidden');
-      $('refPreviewView')?.classList.remove('hidden');
+  const remain = MAX_REF_IMAGES - state.referenceImages.length;
+  if (remain <= 0) {
+    showToast(`레퍼런스는 최대 ${MAX_REF_IMAGES}장까지 첨부할 수 있습니다. 기존 이미지를 삭제 후 추가해주세요.`, 3800);
+    return;
+  }
+  const targets = files.slice(0, remain);
+  const dropped = files.length - targets.length;
+  const targetRole = ['visual', 'mood', 'ui'].includes(role) ? role : 'visual';
 
-      // 레퍼런스 이미지에서 대표 컬러 팔레트도 자동 추출해 컬러 고정 ON!
-      const extracted = extractColorPaletteFromImage(img);
-      state.colorPalette = extracted;
-      state.lockColorPalette = true;
-      syncColorPaletteUi();
-      showToast(`🎨 레퍼런스 첨부 + 컬러 자동 추출 완료! (메인 ${extracted.primary} / 포인트 ${extracted.accent})`, 4200);
+  targets.forEach((file, idx) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        if (state.referenceImages.length >= MAX_REF_IMAGES) return;
+        const maxDim = 840;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.82);
+
+        const wasEmpty = state.referenceImages.length === 0;
+        state.referenceImages.push({
+          id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          role: targetRole,
+          dataUrl: compressed,
+        });
+        renderReferenceList();
+
+        // 무드 레퍼런스이거나 첫 첨부 이미지면 대표 컬러 팔레트 자동 추출!
+        if (targetRole === 'mood' || wasEmpty) {
+          const extracted = extractColorPaletteFromImage(img);
+          state.colorPalette = extracted;
+          state.lockColorPalette = true;
+          syncColorPaletteUi();
+        }
+        if (idx === targets.length - 1) {
+          const extra = dropped > 0 ? ` (최대 5장 제한으로 ${dropped}장 제외)` : '';
+          showToast(
+            `🎨 [${REF_ROLE_LABELS[targetRole]}] 레퍼런스 ${targets.length}장 첨부 완료! (${state.referenceImages.length}/${MAX_REF_IMAGES})${extra}`,
+            3800
+          );
+        }
+      };
+      img.onerror = () => showToast('레퍼런스 이미지를 읽지 못했습니다.');
+      img.src = String(reader.result || '');
     };
-    img.onerror = () => showToast('레퍼런스 이미지를 읽지 못했습니다.');
-    img.src = String(reader.result || '');
-  };
-  reader.readAsDataURL(file);
+    reader.readAsDataURL(file);
+  });
 }
 
 function clearReferenceImage() {
+  state.referenceImages = [];
   state.referenceImageDataUrl = null;
-  const thumb = $('refThumbImg');
-  if (thumb) thumb.src = '';
-  $('refPreviewView')?.classList.add('hidden');
-  $('refEmptyView')?.classList.remove('hidden');
+  renderReferenceList();
   const input = $('refFileInput');
   if (input) input.value = '';
 }
@@ -1671,6 +1771,7 @@ async function generatePage() {
           priority: state.priority,
           previewImageUrl: state.previewImageUrl,
           referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
           generateAiImages: state.generateAiImages,
           kvPlacement: state.kvPlacement,
           kvTextAlign: state.kvTextAlign,
@@ -1695,6 +1796,7 @@ async function generatePage() {
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         kvPlacement: state.kvPlacement,
@@ -1789,6 +1891,7 @@ async function refinePage() {
           layoutMode: state.layoutMode,
           priority: state.priority,
           referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
           generateAiImages: state.generateAiImages,
           kvPlacement: state.kvPlacement,
           kvTextAlign: state.kvTextAlign,
@@ -1816,6 +1919,7 @@ async function refinePage() {
         priority: state.priority,
         previewImageUrl: state.previewImageUrl,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
         colorPalette: state.lockColorPalette ? state.colorPalette : null,
         generateAiImages: state.generateAiImages,
         kvPlacement: state.kvPlacement,
@@ -1876,6 +1980,7 @@ async function regenerateKvImageOnly() {
           apiKey: state.settings.apiKey,
           prompt: variationPrompt,
           referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
         }),
       });
       const json = await res.json();
@@ -1887,6 +1992,7 @@ async function regenerateKvImageOnly() {
         apiKey: state.settings.apiKey,
         prompt: variationPrompt,
         referenceImageDataUrl: state.referenceImageDataUrl,
+        referenceImages: state.referenceImages,
         aspectRatio: kvAspectRatio,
       });
       dataUrl = imgRes?.dataUrl || null;
@@ -2243,17 +2349,27 @@ async function init() {
     state.generateAiImages = Boolean(e.target.checked);
   });
 
-  // 스타일 레퍼런스 이미지 (클릭 / 드래그 / Cmd+V 붙여넣기)
+  // 스타일 레퍼런스 이미지 최대 5장 (비주얼 / 무드 / UI 구분 · 클릭 / 다중 드래그 / Cmd+V 붙여넣기)
+  $('refRoleSegment')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.refrole) return;
+    state.activeRefRole = btn.dataset.refrole;
+    renderReferenceList();
+  });
+
   const refDropzone = $('refDropzone');
   const refFileInput = $('refFileInput');
   if (refDropzone && refFileInput) {
     refDropzone.addEventListener('click', (e) => {
       if (e.target.closest('#btnRemoveRef')) return;
+      if (state.referenceImages.length >= MAX_REF_IMAGES) {
+        showToast(`레퍼런스는 최대 ${MAX_REF_IMAGES}장까지 첨부할 수 있습니다.`);
+        return;
+      }
       refFileInput.click();
     });
     refFileInput.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      if (f) setReferenceImageFile(f);
+      if (e.target.files?.length) addReferenceImageFiles(e.target.files);
       e.target.value = '';
     });
     refDropzone.addEventListener('dragover', (e) => {
@@ -2266,29 +2382,30 @@ async function init() {
     refDropzone.addEventListener('drop', (e) => {
       e.preventDefault();
       refDropzone.classList.remove('is-dragover');
-      const f = e.dataTransfer?.files?.[0];
-      if (f) setReferenceImageFile(f);
+      if (e.dataTransfer?.files?.length) addReferenceImageFiles(e.dataTransfer.files);
     });
   }
   $('btnRemoveRef')?.addEventListener('click', (e) => {
     e.stopPropagation();
     clearReferenceImage();
-    showToast('레퍼런스 이미지를 제거했습니다.');
+    showToast('레퍼런스 이미지를 모두 제거했습니다.');
   });
   window.addEventListener('paste', (e) => {
     const items = e.clipboardData?.items;
     if (!items) return;
+    const files = [];
     for (const item of items) {
       if (item.type && item.type.startsWith('image/')) {
         const f = item.getAsFile();
-        if (f) {
-          e.preventDefault();
-          setReferenceImageFile(f);
-        }
-        break;
+        if (f) files.push(f);
       }
     }
+    if (files.length) {
+      e.preventDefault();
+      addReferenceImageFiles(files);
+    }
   });
+  renderReferenceList();
   $('refineInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !$('btnRefine').disabled) refinePage();
   });
