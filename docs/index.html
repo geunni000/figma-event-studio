@@ -8,7 +8,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=36" />
+  <link rel="stylesheet" href="./styles.css?v=38" />
   <script>
     (function () {
       try {
@@ -55,7 +55,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v36</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v38</span></div>
         </div>
       </div>
 
@@ -406,62 +406,13 @@
               </div>
             </section>
 
-            <section class="panel-card" id="refinePanel">
+            <section class="panel-card panel-tip-card" id="editGuideCard">
               <div class="panel-header">
-                <h2>선택 영역 수정</h2>
-              </div>
-
-              <div id="selectedSectionBar" class="selected-sec-bar hidden">
-                <div class="selected-sec-top">
-                  <span class="selected-sec-badge">선택됨</span>
-                  <strong id="selectedSectionLabel" class="selected-sec-name">-</strong>
-                  <button type="button" id="btnClearSelectedSec" class="saved-item-del" title="선택 해제">&times;</button>
-                </div>
-                <div class="selected-sec-actions">
-                  <button type="button" id="btnInlineEditSec" class="btn btn-primary btn-xs">✏️ 텍스트·스타일 직접 편집</button>
-                  <button type="button" id="btnMoveSecUp" class="btn btn-ghost btn-xs" title="위로 이동">↑</button>
-                  <button type="button" id="btnMoveSecDown" class="btn btn-ghost btn-xs" title="아래로 이동">↓</button>
-                  <button type="button" id="btnDeleteSec" class="btn btn-ghost btn-xs btn-danger-xs" title="삭제">삭제</button>
-                </div>
-
-                <div id="inlineStyleToolbar" class="inline-style-toolbar hidden">
-                  <div class="inline-style-row">
-                    <label class="mini-color-btn" title="글자색">
-                      <span>글자</span>
-                      <input id="elTextColor" type="color" value="#111111" />
-                    </label>
-                    <label class="mini-color-btn" title="배경색">
-                      <span>배경</span>
-                      <input id="elBgColor" type="color" value="#FFFFFF" />
-                    </label>
-                    <button type="button" id="btnElFontDown" class="btn btn-ghost btn-xs">A-</button>
-                    <button type="button" id="btnElFontUp" class="btn btn-ghost btn-xs">A+</button>
-                    <button type="button" id="btnElBold" class="btn btn-ghost btn-xs"><strong>B</strong></button>
-                    <button type="button" id="btnElReplaceImg" class="btn btn-ghost btn-xs">🖼️ 이미지</button>
-                    <input id="elReplaceImgInput" type="file" accept="image/*" class="hidden" />
-                  </div>
-                  <div class="inline-style-row">
-                    <span class="mini-hint" id="activeElHint">요소 클릭 후 이동:</span>
-                    <button type="button" id="btnElNudgeLeft" class="btn btn-ghost btn-xs">←</button>
-                    <button type="button" id="btnElNudgeUp" class="btn btn-ghost btn-xs">↑</button>
-                    <button type="button" id="btnElNudgeDown" class="btn btn-ghost btn-xs">↓</button>
-                    <button type="button" id="btnElNudgeRight" class="btn btn-ghost btn-xs">→</button>
-                    <button type="button" id="btnElResetPos" class="btn btn-ghost btn-xs" title="위치 초기화">↺</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="url-row">
-                <input
-                  id="refineInput"
-                  type="text"
-                  class="input"
-                  placeholder="예: 히어로를 딥그린 톤으로, 혜택 강조해줘"
-                />
-                <button id="btnRefine" class="btn btn-secondary btn-sm" disabled>반영</button>
+                <h2>🎯 선택 영역 수정 안내</h2>
               </div>
               <p class="helper-text">
-                캔버스에서 <strong>수정할 섹션이나 유의사항을 클릭</strong>하면 바로 편집할 수 있습니다. (꼭 확인하세요! 고정)
+                캔버스에서 <strong>수정할 섹션 · Event_Bn · 유의사항</strong>을 클릭하면 <strong>해당 영역 위에 바로 수정 툴바</strong>가 뜹니다.<br />
+                직접 텍스트·색상·이미지 편집, 위치 이동, 삭제, AI 부분 수정을 화면 위에서 바로 처리하세요. (꼭 확인하세요! 고정)
               </p>
             </section>
           </div>
@@ -524,6 +475,58 @@
 
         <!-- Tab 1: Live Preview -->
         <div id="tabPreview" class="stage-body canvas-grid">
+          <!-- Floating Contextual Section Toolbar (Appears Directly Over Selected Section) -->
+          <div id="selectedSectionBar" class="floating-sec-toolbar hidden" role="toolbar" aria-label="선택 영역 수정 툴바">
+            <div class="floating-sec-row">
+              <div class="floating-sec-title-wrap">
+                <span class="selected-sec-badge">선택됨</span>
+                <strong id="selectedSectionLabel" class="selected-sec-name">-</strong>
+              </div>
+              <div class="floating-sec-actions">
+                <button type="button" id="btnInlineEditSec" class="btn btn-primary btn-xs">✏️ 직접 편집</button>
+                <button type="button" id="btnMoveSecUp" class="btn btn-ghost btn-xs" title="위로 이동">↑</button>
+                <button type="button" id="btnMoveSecDown" class="btn btn-ghost btn-xs" title="아래로 이동">↓</button>
+                <button type="button" id="btnDeleteSec" class="btn btn-ghost btn-xs btn-danger-xs" title="삭제">삭제</button>
+                <button type="button" id="btnClearSelectedSec" class="saved-item-del" title="선택 해제 (ESC)">&times;</button>
+              </div>
+            </div>
+
+            <div id="inlineStyleToolbar" class="inline-style-toolbar hidden">
+              <div class="inline-style-row">
+                <label class="mini-color-btn" title="글자색">
+                  <span>글자</span>
+                  <input id="elTextColor" type="color" value="#111111" />
+                </label>
+                <label class="mini-color-btn" title="배경색">
+                  <span>배경</span>
+                  <input id="elBgColor" type="color" value="#FFFFFF" />
+                </label>
+                <button type="button" id="btnElFontDown" class="btn btn-ghost btn-xs">A-</button>
+                <button type="button" id="btnElFontUp" class="btn btn-ghost btn-xs">A+</button>
+                <button type="button" id="btnElBold" class="btn btn-ghost btn-xs"><strong>B</strong></button>
+                <button type="button" id="btnElReplaceImg" class="btn btn-ghost btn-xs">🖼️ 이미지</button>
+                <input id="elReplaceImgInput" type="file" accept="image/*" class="hidden" />
+                <span class="floating-sep"></span>
+                <span class="mini-hint" id="activeElHint">이동:</span>
+                <button type="button" id="btnElNudgeLeft" class="btn btn-ghost btn-xs">←</button>
+                <button type="button" id="btnElNudgeUp" class="btn btn-ghost btn-xs">↑</button>
+                <button type="button" id="btnElNudgeDown" class="btn btn-ghost btn-xs">↓</button>
+                <button type="button" id="btnElNudgeRight" class="btn btn-ghost btn-xs">→</button>
+                <button type="button" id="btnElResetPos" class="btn btn-ghost btn-xs" title="위치 초기화">↺</button>
+              </div>
+            </div>
+
+            <div class="floating-refine-row">
+              <input
+                id="refineInput"
+                type="text"
+                class="input floating-refine-input"
+                placeholder="선택 영역 AI 수정 지시 입력 (예: 배경색 변경, 혜택 강조)"
+              />
+              <button id="btnRefine" type="button" class="btn btn-secondary btn-xs" disabled>AI 반영</button>
+            </div>
+          </div>
+
           <div id="emptyState" class="empty-state empty-state-dashed">
             <div class="empty-hero-row">
               <div class="empty-visual-icon" aria-hidden="true">
@@ -562,6 +565,7 @@
                     <iframe
                       id="previewIframe"
                       title="PC 1920 이벤트 페이지 미리보기"
+                      scrolling="no"
                       sandbox="allow-same-origin allow-scripts"
                     ></iframe>
                   </div>
@@ -575,6 +579,7 @@
                     <iframe
                       id="moPreviewIframe"
                       title="MO 720 이벤트 페이지 미리보기"
+                      scrolling="no"
                       sandbox="allow-same-origin allow-scripts"
                     ></iframe>
                   </div>
@@ -686,6 +691,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=36"></script>
+  <script type="module" src="./app.js?v=38"></script>
 </body>
 </html>

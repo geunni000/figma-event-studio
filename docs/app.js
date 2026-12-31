@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=36';
+} from './figma-bridge.js?v=38';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=36';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=36';
-import { renderBlueprintToHtml } from './module-renderer.js?v=36';
+} from './client-engine.js?v=38';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=38';
+import { renderBlueprintToHtml } from './module-renderer.js?v=38';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
@@ -189,6 +189,7 @@ const state = {
   },
   selectMode: true,
   selectedSection: null, // { key, index, label }
+  selectedIframeId: 'previewIframe',
   inlineEditActive: false,
   activeInlineEl: null,
   zoom: 'fit',
@@ -546,6 +547,7 @@ function applyZoom() {
 
   updateViewportVisibility();
   updateGuideOverlay();
+  positionFloatingSectionToolbar();
 }
 
 function updateSizeBadge() {
@@ -568,6 +570,29 @@ function updateSizeBadge() {
         ? `PC 1180 박스형 (1920 × ${pcH}px)`
         : `PC 1920 풀배경 (콘텐츠 1180 × ${pcH}px)`;
   }
+}
+
+function measureTrueContentHeight(doc) {
+  if (!doc?.body) return 800;
+  // 실제 콘텐츠 루트(.ev-page)의 정확한 바운딩 높이를 측정 (iframe 높이·sticky에 의한 푸터 하단 빈 여백 팽창 원천 차단)
+  const page = doc.querySelector('.ev-page');
+  if (page) {
+    const r = page.getBoundingClientRect();
+    if (r.height > 100) {
+      return Math.max(800, Math.ceil(r.bottom));
+    }
+  }
+  let maxBottom = 0;
+  for (const child of Array.from(doc.body.children)) {
+    if (child.dataset?.studioUi === '1') continue;
+    const tag = child.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') continue;
+    const cs = doc.defaultView?.getComputedStyle?.(child);
+    if (cs && (cs.display === 'none' || cs.position === 'fixed')) continue;
+    const b = child.getBoundingClientRect().bottom;
+    if (b > maxBottom) maxBottom = b;
+  }
+  return Math.max(800, Math.ceil(maxBottom || doc.body.offsetHeight || 800));
 }
 
 function renderHtmlInPreview(html, { skipCompose = false } = {}) {
@@ -618,6 +643,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
   $('canvasFrameWrapper').classList.remove('hidden');
 
   const pcIframe = $('previewIframe');
+  if (pcIframe._ro) {
+    try { pcIframe._ro.disconnect(); } catch {}
+    pcIframe._ro = null;
+  }
+  delete pcIframe.dataset.contentHeight;
   pcIframe.style.width = '1920px';
   pcIframe.style.height = '1200px';
   pcIframe.onload = () => {
@@ -625,10 +655,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
       try {
         const doc = pcIframe.contentDocument;
         if (!doc?.body) return;
-        const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 800);
-        if (String(height) === pcIframe.dataset.contentHeight) return;
+        const height = measureTrueContentHeight(doc);
+        const nextStr = String(height);
+        if (nextStr === pcIframe.dataset.contentHeight && pcIframe.style.height === `${height}px`) return;
         pcIframe.style.height = `${height}px`;
-        pcIframe.dataset.contentHeight = String(height);
+        pcIframe.dataset.contentHeight = nextStr;
         updateSizeBadge();
         applyZoom();
         refreshFigmaScenePreview();
@@ -640,8 +671,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
       syncPcHeight();
       try {
         const doc = pcIframe.contentDocument;
-        if (doc?.body && typeof ResizeObserver !== 'undefined') {
-          new ResizeObserver(syncPcHeight).observe(doc.body);
+        const observeTarget = doc?.querySelector('.ev-page') || doc?.body;
+        if (observeTarget && typeof ResizeObserver !== 'undefined') {
+          if (pcIframe._ro) pcIframe._ro.disconnect();
+          pcIframe._ro = new ResizeObserver(syncPcHeight);
+          pcIframe._ro.observe(observeTarget);
         }
         attachCanvasSectionPicker(pcIframe);
       } catch {}
@@ -651,6 +685,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
 
   const moIframe = $('moPreviewIframe');
   if (moIframe) {
+    if (moIframe._ro) {
+      try { moIframe._ro.disconnect(); } catch {}
+      moIframe._ro = null;
+    }
+    delete moIframe.dataset.contentHeight;
     moIframe.style.width = '720px';
     moIframe.style.height = '1200px';
     moIframe.onload = () => {
@@ -658,10 +697,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         try {
           const doc = moIframe.contentDocument;
           if (!doc?.body) return;
-          const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 800);
-          if (String(height) === moIframe.dataset.contentHeight) return;
+          const height = measureTrueContentHeight(doc);
+          const nextStr = String(height);
+          if (nextStr === moIframe.dataset.contentHeight && moIframe.style.height === `${height}px`) return;
           moIframe.style.height = `${height}px`;
-          moIframe.dataset.contentHeight = String(height);
+          moIframe.dataset.contentHeight = nextStr;
           updateSizeBadge();
           applyZoom();
           if (state.viewMode === 'mo') refreshFigmaScenePreview();
@@ -673,8 +713,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         syncMoHeight();
         try {
           const doc = moIframe.contentDocument;
-          if (doc?.body && typeof ResizeObserver !== 'undefined') {
-            new ResizeObserver(syncMoHeight).observe(doc.body);
+          const observeTarget = doc?.querySelector('.ev-page') || doc?.body;
+          if (observeTarget && typeof ResizeObserver !== 'undefined') {
+            if (moIframe._ro) moIframe._ro.disconnect();
+            moIframe._ro = new ResizeObserver(syncMoHeight);
+            moIframe._ro.observe(observeTarget);
           }
           attachCanvasSectionPicker(moIframe);
         } catch {}
@@ -731,6 +774,52 @@ function syncSelectionHighlight() {
       }
     }
   }
+  if (state.selectedSection) {
+    requestAnimationFrame(positionFloatingSectionToolbar);
+  }
+}
+
+function getSelectedTargetIframe() {
+  if (state.viewMode === 'mo') return $('moPreviewIframe');
+  if (state.viewMode === 'pc') return $('previewIframe');
+  return $(state.selectedIframeId) || $('previewIframe');
+}
+
+function positionFloatingSectionToolbar() {
+  const bar = $('selectedSectionBar');
+  const stage = $('tabPreview');
+  if (!bar || !stage || !state.selectedSection || stage.classList.contains('hidden')) return;
+
+  const ifr = getSelectedTargetIframe();
+  const doc = ifr?.contentDocument;
+  const sec = doc?.querySelector(`[data-section="${CSS.escape(state.selectedSection.key)}"]`);
+  const stageRect = stage.getBoundingClientRect();
+  if (!stageRect.width || !stageRect.height) return;
+
+  const tbRect = bar.getBoundingClientRect();
+  const tbW = tbRect.width || 520;
+  const tbH = tbRect.height || 88;
+
+  if (!ifr || !sec) {
+    bar.style.left = `${Math.round(stageRect.left + Math.max(12, (stageRect.width - tbW) / 2))}px`;
+    bar.style.top = `${Math.round(stageRect.top + 12)}px`;
+    return;
+  }
+
+  const ifrRect = ifr.getBoundingClientRect();
+  const baseW = ifr.id === 'moPreviewIframe' ? 720 : 1920;
+  const scale = ifrRect.width > 0 ? ifrRect.width / baseW : 1;
+  const secRect = sec.getBoundingClientRect();
+
+  const secTop = ifrRect.top + secRect.top * scale;
+  const secCenterX = ifrRect.left + (secRect.left + secRect.width / 2) * scale;
+
+  const desiredTop = secTop - tbH - 10;
+  const clampedTop = Math.max(stageRect.top + 10, Math.min(desiredTop, stageRect.bottom - tbH - 12));
+  const clampedLeft = Math.max(stageRect.left + 12, Math.min(secCenterX - tbW / 2, stageRect.right - tbW - 12));
+
+  bar.style.top = `${Math.round(clampedTop)}px`;
+  bar.style.left = `${Math.round(clampedLeft)}px`;
 }
 
 function updateSelectedSectionUi() {
@@ -743,9 +832,9 @@ function updateSelectedSectionUi() {
   const delBtn = $('btnDeleteSec');
 
   if (!bar) return;
-  if (!state.selectedSection) {
+  if (!state.selectedSection || $('tabPreview')?.classList.contains('hidden')) {
     bar.classList.add('hidden');
-    if (input) input.placeholder = '예: 히어로를 딥그린 톤으로, 상품 할인율 더 강조해줘';
+    if (input) input.placeholder = '선택 영역 AI 수정 지시 입력 (예: 배경색 변경, 혜택 강조)';
     syncSelectionHighlight();
     return;
   }
@@ -755,11 +844,11 @@ function updateSelectedSectionUi() {
   if (input) {
     input.placeholder =
       state.selectedSection.index === 'tds-notice'
-        ? `[유의사항] 수정 지시 입력 (예: 문구 간결하게 정리, 경품 지급 안내 탭 추가 · '꼭 확인하세요!' 고정)`
-        : `[${state.selectedSection.label}] 영역 수정 지시 입력 (예: 배경색 변경, 3열로 변경)`;
+        ? `[유의사항] AI 수정 지시 (예: 문구 간결하게, 경품 안내 탭 추가 · '꼭 확인하세요!' 고정)`
+        : `[${state.selectedSection.label}] AI 수정 지시 (예: 배경색 변경, 3열로 변경)`;
   }
   if (inlineBtn) {
-    inlineBtn.textContent = state.inlineEditActive ? '✅ 편집 내용 저장' : '✏️ 텍스트·스타일 직접 편집';
+    inlineBtn.textContent = state.inlineEditActive ? '✅ 저장' : '✏️ 직접 편집';
     inlineBtn.classList.toggle('active-toggle', state.inlineEditActive);
   }
   const styleBar = $('inlineStyleToolbar');
@@ -777,6 +866,7 @@ function updateSelectedSectionUi() {
   if (downBtn) downBtn.disabled = isFixedTds || (totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove);
   if (delBtn) delBtn.disabled = isNotice || state.selectedSection.index === 'hero';
   syncSelectionHighlight();
+  requestAnimationFrame(positionFloatingSectionToolbar);
 }
 
 function clearSelectedSection() {
@@ -816,15 +906,18 @@ function applyTheme(theme) {
   } catch {}
 }
 
-function selectCanvasSection(secInfo) {
+function selectCanvasSection(secInfo, iframeId = 'previewIframe') {
   if (state.inlineEditActive && state.selectedSection?.key !== secInfo?.key) {
     commitInlineTextEdits(false);
   }
   state.selectedSection = secInfo;
-  switchSidebarTab('edit');
+  state.selectedIframeId = iframeId || 'previewIframe';
+  // 상단 KV를 선택했을 때만 좌측 KV 이미지 배치 패널을 자동으로 열어 함께 조작할 수 있게 함
+  if (secInfo?.index === 'hero') {
+    switchSidebarTab('edit');
+  }
   updateSelectedSectionUi();
-  $('refineInput')?.focus();
-  showToast(`🎯 [${secInfo.label}] 영역 선택됨 — 이 영역만 AI 수정하거나 텍스트를 직접 고칠 수 있습니다.`, 3400);
+  showToast(`🎯 [${secInfo.label}] 선택됨 — 영역 위 툴바에서 바로 편집·이동·AI 수정할 수 있습니다.`, 3000);
 }
 
 function attachCanvasSectionPicker(iframe) {
@@ -904,7 +997,7 @@ function attachCanvasSectionPicker(iframe) {
       e.preventDefault();
       e.stopPropagation();
       const desc = parseSectionDescriptor(sec);
-      if (desc) selectCanvasSection(desc);
+      if (desc) selectCanvasSection(desc, iframe?.id || 'previewIframe');
     },
     true
   );
@@ -2243,6 +2336,7 @@ function switchTab(tabName) {
   if (tabName === 'figma') {
     refreshFigmaScenePreview();
   }
+  updateSelectedSectionUi();
 }
 
 async function copyTextToClipboard(text) {
@@ -2901,6 +2995,14 @@ async function init() {
   window.addEventListener('resize', () => {
     if (state.zoom === 'fit' && state.currentHtml) {
       applyZoom();
+    } else {
+      positionFloatingSectionToolbar();
+    }
+  });
+  $('tabPreview')?.addEventListener('scroll', positionFloatingSectionToolbar, { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.selectedSection && !state.inlineEditActive) {
+      clearSelectedSection();
     }
   });
 
