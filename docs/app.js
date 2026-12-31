@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=35';
+} from './figma-bridge.js?v=36';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=35';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=35';
-import { renderBlueprintToHtml } from './module-renderer.js?v=35';
+} from './client-engine.js?v=36';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=36';
+import { renderBlueprintToHtml } from './module-renderer.js?v=36';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
@@ -2513,6 +2513,7 @@ async function init() {
   });
   $('specTextarea').addEventListener('input', saveAutosave);
   $('btnClearSpec')?.addEventListener('click', () => {
+    // 1. 기획서 영역 초기화
     $('figmaUrlInput').value = '';
     $('specTextarea').value = '';
     $('figmaMetaBox')?.classList.add('hidden');
@@ -2522,7 +2523,61 @@ async function init() {
     }
     state.previewImageUrl = null;
     state.currentTitle = 'AI Event Promotion';
-    showToast('기획서 링크와 내용을 초기화했습니다.');
+
+    // 2. 디자인 영역 초기화 (레퍼런스 · 컬러 고정 · 무드 · 추가 디렉팅 · KV 설정)
+    state.activeRefRole = 'visual';
+    clearReferenceImage();
+    if ($('customPromptInput')) $('customPromptInput').value = '';
+    state.mood = 'AI 자유 제안';
+    document.querySelectorAll('#moodChips .chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.mood === state.mood);
+    });
+    state.lockColorPalette = false;
+    state.colorPalette = {
+      primary: '#3617CE',
+      accent: '#FF404E',
+      tint: '#F5F5F5',
+      dark: '#0F005B',
+    };
+    syncColorPaletteUi();
+    state.kvPlacement = 'bg-seamless';
+    state.kvTextAlign = 'left';
+    state.kvTextTone = 'auto';
+    state.kvImgPos = 'center';
+    state.kvImgFit = 'cover';
+    syncKvPlacementUi();
+
+    // 3. 캔버스 & 부분 수정 상태 초기화 (API 설정·보관함은 유지)
+    clearSelectedSection();
+    if ($('kvPromptInput')) $('kvPromptInput').value = '';
+    if ($('refineInput')) $('refineInput').value = '';
+    state.rawBodyHtml = '';
+    state.currentHtml = '';
+    state.currentPcHtml = '';
+    state.currentMoHtml = '';
+    state.currentBlueprint = null;
+    state.currentImages = {};
+    state.currentConcept = null;
+    state.customNoticeGroups = null;
+    state.customEventBn = null;
+    state.lastScene = null;
+
+    if ($('previewIframe')) {
+      $('previewIframe').srcdoc = '';
+      delete $('previewIframe').dataset.contentHeight;
+    }
+    if ($('moPreviewIframe')) {
+      $('moPreviewIframe').srcdoc = '';
+      delete $('moPreviewIframe').dataset.contentHeight;
+    }
+    if ($('codeEditor')) $('codeEditor').value = '';
+    $('conceptBanner')?.classList.add('hidden');
+    $('canvasFrameWrapper')?.classList.add('hidden');
+    $('emptyState')?.classList.remove('hidden');
+    if ($('canvasSizeInfo')) $('canvasSizeInfo').textContent = '대기 중';
+    setExportEnabled(false);
+
+    showToast('기획서 · 디자인 설정 · 캔버스를 처음 상태로 초기화했습니다.');
   });
   $('btnFetchFigma').addEventListener('click', fetchFigmaLink);
   $('figmaUrlInput').addEventListener('keydown', (e) => {
