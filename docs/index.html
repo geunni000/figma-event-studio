@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=29" />
+  <link rel="stylesheet" href="./styles.css?v=30" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v29</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v30</span></div>
         </div>
       </div>
 
@@ -88,10 +88,6 @@
                   autocomplete="off"
                 />
                 <button id="btnFetchFigma" class="btn btn-primary btn-sm">불러오기</button>
-              </div>
-              <div class="sample-bar">
-                <span class="sample-label">샘플 바로 테스트</span>
-                <div id="sampleChips" class="chip-list"></div>
               </div>
               <div id="figmaMetaBox" class="figma-meta hidden">
                 <div class="figma-meta-row">
@@ -265,6 +261,10 @@
                   <label class="check-chip">
                     <input id="chkIncludeGnb" type="checkbox" checked />
                     <span>GNB + 기획전명</span>
+                  </label>
+                  <label class="check-chip" title="TDS 공식 Event_Bn (PC 1920/1180×400 · MO 720×480)">
+                    <input id="chkIncludeEventBn" type="checkbox" checked />
+                    <span>Event_Bn 배너</span>
                   </label>
                   <label class="check-chip">
                     <input id="chkIncludeNotice" type="checkbox" checked />
@@ -480,14 +480,37 @@
 
         <!-- Tab 1: Live Preview -->
         <div id="tabPreview" class="stage-body canvas-grid">
-          <div id="emptyState" class="empty-state">
-            <div class="empty-icon">🎨</div>
-            <h3>피그마 기획서 링크를 붙여넣거나 샘플을 선택해보세요</h3>
-            <p>
-              기획서를 분석해 <strong>PC 1920 · MO 720 이벤트 시안</strong>을 한 번에 만들고,<br />
-              상단 <strong>Figma 복사 (Cmd+V)</strong>로 바로 편집 가능한 레이어로 옮길 수 있습니다.
-            </p>
-            <button id="btnQuickDemo" class="btn btn-primary">샘플 기획서로 바로 체험하기</button>
+          <div id="emptyState" class="empty-state empty-state-dashed">
+            <div class="empty-hero-row">
+              <div class="empty-visual-icon" aria-hidden="true">
+                <svg width="52" height="44" viewBox="0 0 52 44" fill="none">
+                  <rect x="2" y="10" width="32" height="28" rx="4" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="4 3" fill="currentColor" fill-opacity="0.05"/>
+                  <rect x="14" y="4" width="34" height="26" rx="4" fill="#A5C4FF"/>
+                  <circle cx="24" cy="13" r="3.5" fill="#FFFFFF" fill-opacity="0.85"/>
+                  <path d="M16 28L27 18L35 25L41 19L47 28H16Z" fill="#3B82F6"/>
+                </svg>
+              </div>
+              <div class="empty-hero-copy">
+                <h3>디자인을 생성해주세요.</h3>
+                <p>
+                  좌측 <strong>1. 기획서</strong>에서 피그마 기획서를 불러온 뒤,
+                  <button type="button" id="btnEmptyGoDesign" class="empty-inline-link">2. 디자인에서 화면을 생성하세요</button>
+                </p>
+              </div>
+            </div>
+
+            <div class="empty-or-divider"><span>또는</span></div>
+
+            <div class="empty-url-row">
+              <input
+                id="emptyFigmaUrlInput"
+                type="url"
+                class="empty-url-input"
+                placeholder="피그마 기획서 링크 붙여넣기"
+                autocomplete="off"
+              />
+              <button type="button" id="btnEmptyFetchFigma" class="empty-url-btn">불러오기</button>
+            </div>
           </div>
 
           <div id="canvasFrameWrapper" class="canvas-wrapper hidden">
@@ -628,6 +651,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=29"></script>
+  <script type="module" src="./app.js?v=30"></script>
 </body>
 </html>

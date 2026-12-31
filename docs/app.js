@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=29';
+} from './figma-bridge.js?v=30';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=29';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=29';
-import { renderBlueprintToHtml } from './module-renderer.js?v=29';
+} from './client-engine.js?v=30';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=30';
+import { renderBlueprintToHtml } from './module-renderer.js?v=30';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -33,6 +33,7 @@ const state = {
   canvasWidth: 1920,
   contentWidth: 1180,
   includeGnb: true,
+  includeEventBn: true,
   includeNotice: true,
   includeFooter: true,
   includeSticky: true,
@@ -43,6 +44,7 @@ const state = {
   kvImgPos: 'center', // 'top' | 'center' | 'bottom'
   kvImgFit: 'cover', // 'cover' | 'contain'
   customNoticeGroups: null,
+  customEventBn: null,
   generateAiImages: true,
   activeRefRole: 'visual', // 'visual' | 'mood' | 'ui'
   referenceImages: [], // max 5: [{ id, role, dataUrl }]
@@ -105,6 +107,7 @@ function getCurrentProjectSnapshot() {
     canvasWidth: state.canvasWidth,
     contentWidth: state.contentWidth,
     includeGnb: state.includeGnb,
+    includeEventBn: state.includeEventBn,
     includeNotice: state.includeNotice,
     includeFooter: state.includeFooter,
     includeSticky: state.includeSticky,
@@ -115,6 +118,7 @@ function getCurrentProjectSnapshot() {
     kvImgPos: state.kvImgPos,
     kvImgFit: state.kvImgFit,
     customNoticeGroups: state.customNoticeGroups,
+    customEventBn: state.customEventBn,
     mood: state.mood,
     customPrompt: $('customPromptInput')?.value || '',
     concept: state.currentConcept,
@@ -149,6 +153,7 @@ function applyProjectSnapshot(snap, silent = false) {
   state.canvasWidth = state.viewMode === 'mo' ? 720 : 1920;
   state.contentWidth = state.viewMode === 'mo' ? 720 : 1180;
   state.includeGnb = snap.includeGnb !== undefined ? snap.includeGnb : true;
+  state.includeEventBn = snap.includeEventBn !== undefined ? snap.includeEventBn : true;
   state.includeNotice = snap.includeNotice !== undefined ? snap.includeNotice : true;
   state.includeFooter = snap.includeFooter !== undefined ? snap.includeFooter : true;
   state.includeSticky = snap.includeSticky !== undefined ? snap.includeSticky : true;
@@ -172,6 +177,7 @@ function applyProjectSnapshot(snap, silent = false) {
   state.kvImgPos = ['top', 'center', 'bottom'].includes(snap.kvImgPos) ? snap.kvImgPos : 'center';
   state.kvImgFit = snap.kvImgFit === 'contain' ? 'contain' : 'cover';
   state.customNoticeGroups = Array.isArray(snap.customNoticeGroups) ? snap.customNoticeGroups : null;
+  state.customEventBn = snap.customEventBn && typeof snap.customEventBn === 'object' ? snap.customEventBn : null;
   state.mood = snap.mood || 'AI 자유 제안';
   state.currentEngine = snap.engine || 'local';
   state.currentBlueprint = snap.blueprint || null;
@@ -181,6 +187,7 @@ function applyProjectSnapshot(snap, silent = false) {
   $('specTextarea').value = snap.specText || '';
   $('customPromptInput').value = snap.customPrompt || '';
   if ($('chkIncludeGnb')) $('chkIncludeGnb').checked = state.includeGnb;
+  if ($('chkIncludeEventBn')) $('chkIncludeEventBn').checked = state.includeEventBn;
   if ($('chkIncludeNotice')) $('chkIncludeNotice').checked = state.includeNotice;
   if ($('chkIncludeFooter')) $('chkIncludeFooter').checked = state.includeFooter;
   if ($('chkIncludeSticky')) $('chkIncludeSticky').checked = state.includeSticky;
@@ -442,11 +449,13 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         specText,
         eventTitle: state.currentTitle,
         includeGnb: state.includeGnb,
+        includeEventBn: state.includeEventBn,
         includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
         customNoticeGroups: state.customNoticeGroups,
+        customEventBn: state.customEventBn,
       });
 
   const moHtml = skipCompose
@@ -457,11 +466,13 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         specText,
         eventTitle: state.currentTitle,
         includeGnb: state.includeGnb,
+        includeEventBn: state.includeEventBn,
         includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
         customNoticeGroups: state.customNoticeGroups,
+        customEventBn: state.customEventBn,
       });
 
   if (!skipCompose) {
@@ -556,6 +567,9 @@ function parseSectionDescriptor(el) {
   if (key === 'line-banner') {
     return { key, index: 'line-banner', label: `띠배너 · ${rawHeading || '라인 배너'}` };
   }
+  if (key === 'tds-event-bn') {
+    return { key, index: 'tds-event-bn', label: 'Event_Bn (공식 이벤트 배너)' };
+  }
   if (key === 'tds-notice') {
     return { key, index: 'tds-notice', label: '유의사항 (꼭 확인하세요! 고정)' };
   }
@@ -623,11 +637,13 @@ function updateSelectedSectionUi() {
   }
 
   const isNotice = state.selectedSection.index === 'tds-notice';
+  const isEventBn = state.selectedSection.index === 'tds-event-bn';
+  const isFixedTds = isNotice || isEventBn;
   const isSectionIdx = typeof state.selectedSection.index === 'number';
   const totalSecs = state.currentBlueprint?.sections?.length || 0;
-  const canDomMove = !isNotice && state.selectedSection.index !== 'hero' && state.selectedSection.index !== 'line-banner';
-  if (upBtn) upBtn.disabled = isNotice || (totalSecs ? !isSectionIdx || state.selectedSection.index <= 0 : !canDomMove);
-  if (downBtn) downBtn.disabled = isNotice || (totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove);
+  const canDomMove = !isFixedTds && state.selectedSection.index !== 'hero' && state.selectedSection.index !== 'line-banner';
+  if (upBtn) upBtn.disabled = isFixedTds || (totalSecs ? !isSectionIdx || state.selectedSection.index <= 0 : !canDomMove);
+  if (downBtn) downBtn.disabled = isFixedTds || (totalSecs ? !isSectionIdx || state.selectedSection.index >= totalSecs - 1 : !canDomMove);
   if (delBtn) delBtn.disabled = isNotice || state.selectedSection.index === 'hero';
   syncSelectionHighlight();
 }
@@ -788,12 +804,30 @@ function extractEditedNoticeGroupsFromDoc(doc) {
   return groups.length > 0 ? groups : null;
 }
 
+function extractEditedEventBnFromDoc(doc) {
+  const bnSec = doc?.querySelector('[data-section="tds-event-bn"]');
+  if (!bnSec) return null;
+  const base = state.customEventBn || extractEventBnFromSpec($('specTextarea')?.value || '', state.currentTitle);
+  const sub = bnSec.querySelector('.tds-evbn-sub')?.textContent?.trim() ?? base.sub;
+  const titleLine1 = bnSec.querySelector('.tds-evbn-t1')?.textContent?.trim() ?? base.titleLine1;
+  const titleHighlight = bnSec.querySelector('.tds-evbn-t2')?.textContent?.trim() ?? base.titleHighlight;
+  const notice = bnSec.querySelector('.tds-evbn-notice')?.textContent?.trim() ?? '';
+  const ctaText = bnSec.querySelector('.tds-evbn-btn span')?.textContent?.trim() || base.ctaText || '자세히 보기';
+  const imgSrc = bnSec.querySelector('.tds-evbn-img img')?.getAttribute('src') || base.imageDataUrl || null;
+  const inlineBg = bnSec.style.backgroundColor || bnSec.querySelector('.tds-event-bn')?.style.backgroundColor;
+  const bgColor = (inlineBg && (rgbStrToHex(inlineBg) || inlineBg)) || base.bgColor || '#EFF6FF';
+  return { sub, titleLine1, titleHighlight, notice, ctaText, bgColor, imageDataUrl: imgSrc };
+}
+
 function commitInlineTextEdits(showFeedback = true) {
   const ifr = getActiveIframe();
   const doc = ifr?.contentDocument;
   const wasEditingNotice =
     state.selectedSection?.key === 'tds-notice' ||
     Boolean(doc?.querySelector('[data-section="tds-notice"][data-studio-inline-edit]'));
+  const wasEditingEventBn =
+    state.selectedSection?.key === 'tds-event-bn' ||
+    Boolean(doc?.querySelector('[data-section="tds-event-bn"][data-studio-inline-edit]'));
   state.inlineEditActive = false;
 
   if (doc) {
@@ -801,6 +835,12 @@ function commitInlineTextEdits(showFeedback = true) {
       const editedGroups = extractEditedNoticeGroupsFromDoc(doc);
       if (editedGroups) {
         state.customNoticeGroups = editedGroups;
+      }
+    }
+    if (wasEditingEventBn) {
+      const editedBn = extractEditedEventBnFromDoc(doc);
+      if (editedBn) {
+        state.customEventBn = editedBn;
       }
     }
 
@@ -821,6 +861,7 @@ function commitInlineTextEdits(showFeedback = true) {
     serialized = serialized
       .replace(/<!--TDS_SHELL_STYLE_START-->[\s\S]*?<!--TDS_SHELL_STYLE_END-->/g, '')
       .replace(/<!--TDS_GNB_START-->[\s\S]*?<!--TDS_GNB_END-->/g, '')
+      .replace(/<!--TDS_EVENT_BN_START-->[\s\S]*?<!--TDS_EVENT_BN_END-->/g, '')
       .replace(/<!--TDS_STICKY_START-->[\s\S]*?<!--TDS_STICKY_END-->/g, '')
       .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
       .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '')
@@ -832,6 +873,8 @@ function commitInlineTextEdits(showFeedback = true) {
       showToast(
         wasEditingNotice
           ? '✅ 유의사항 수정 내용이 PC·MO 및 Figma 복사에 반영되었습니다! (꼭 확인하세요! 고정 유지)'
+          : wasEditingEventBn
+          ? '✅ Event_Bn 배너 수정 내용이 PC(1920/1180)·MO(720)에 동시 반영되었습니다!'
           : '✅ 직접 수정한 텍스트가 PC·MO 및 Figma 복사에 반영되었습니다!'
       );
     }
@@ -1004,6 +1047,17 @@ function replaceImageInSelectedSection(file) {
           ? '배경 자연합성'
           : '개별 오브제';
       showToast(`🖼️ KV 이미지를 [${modeLabel}]에 적용했습니다! 텍스트 위치·톤도 바로 조정할 수 있습니다.`);
+      return;
+    }
+    if (state.selectedSection.index === 'tds-event-bn') {
+      const baseBn = state.customEventBn || extractEventBnFromSpec($('specTextarea')?.value || '', state.currentTitle);
+      state.customEventBn = { ...baseBn, imageDataUrl: dataUrl };
+      if (state.inlineEditActive) {
+        commitInlineTextEdits(false);
+      } else {
+        renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+      }
+      showToast('🖼️ Event_Bn 우측 이미지를 PC(500×400) · MO(400×480)에 동시 반영했습니다!');
       return;
     }
     const ifr = getActiveIframe();
@@ -1293,6 +1347,14 @@ function moveSelectedSection(delta) {
 
 function deleteSelectedSection() {
   if (!state.selectedSection) return;
+  if (state.selectedSection.index === 'tds-event-bn') {
+    state.includeEventBn = false;
+    if ($('chkIncludeEventBn')) $('chkIncludeEventBn').checked = false;
+    clearSelectedSection();
+    renderHtmlInPreview(state.rawBodyHtml || state.currentHtml);
+    showToast('🗑️ Event_Bn 배너를 숨겼습니다. [2. 디자인 → TDS 공식 컴포넌트]에서 다시 켤 수 있습니다.');
+    return;
+  }
   if (state.selectedSection.index === 'hero') {
     showToast('상단 KV(히어로) 영역은 삭제할 수 없습니다.');
     return;
@@ -1813,6 +1875,7 @@ async function generatePage() {
     state.currentBlueprint = data.blueprint || null;
     state.currentImages = data.images || {};
     state.customNoticeGroups = null;
+    state.customEventBn = null;
     renderConceptBanner(data.concept, data.engine);
     const finalHtml =
       !state.currentBlueprint && (state.kvTextAlign !== 'left' || state.kvTextTone !== 'auto')
@@ -2277,42 +2340,14 @@ async function init() {
     state.backendAvailable = false;
   }
 
-  if (!state.samples.length) {
-    state.samples = CLIENT_SAMPLE_SPECS;
-  }
-
-  const chipContainer = $('sampleChips');
-  chipContainer.innerHTML = '';
-  state.samples.forEach((sample) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chip';
-    btn.textContent = `${sample.title} (${sample.badge})`;
-    btn.addEventListener('click', () => {
-      applySample(sample, false);
-      showToast(`샘플 기획서 "${sample.title}"을 불러왔습니다! [다음: 2. 디자인 설정으로]에서 레퍼런스·디렉팅 후 생성하세요.`, 4000);
-    });
-    chipContainer.appendChild(btn);
-  });
-
   updateEngineStatusUi();
   renderSavedProjectsList();
 
-  // 이전 자동저장 작업이 있으면 복원 (단, 구 규격 375/750/1200인 경우 새 기본 PC 1920으로 전환)
+  // 이전 자동저장 작업이 있으면 복원 (샘플 데이터는 제외하고, 실제 작업이 없으면 깔끔한 점선 대기 화면 표시)
   const autosaved = loadAutosave();
-  if (autosaved && autosaved.html && (autosaved.canvasWidth === 1920 || autosaved.canvasWidth === 720)) {
+  const isLegacySample = Boolean(autosaved?.figmaUrl && /\/SAMPLE00\d\//i.test(autosaved.figmaUrl));
+  if (autosaved && autosaved.html && !isLegacySample && (autosaved.canvasWidth === 1920 || autosaved.canvasWidth === 720)) {
     applyProjectSnapshot(autosaved, true);
-  } else if (state.samples[0]) {
-    applySample(state.samples[0], false);
-    const initial = generateLocalClientPage({
-      specText: state.samples[0].specText,
-      mood: state.samples[0].mood,
-      canvasWidth: state.canvasWidth,
-      contentWidth: state.contentWidth,
-      layoutMode: state.layoutMode,
-    });
-    renderConceptBanner(initial.concept, 'local');
-    renderHtmlInPreview(initial.html);
   }
 
   // Event bindings
@@ -2410,8 +2445,23 @@ async function init() {
     if (e.key === 'Enter' && !$('btnRefine').disabled) refinePage();
   });
 
-  $('btnQuickDemo').addEventListener('click', () => {
-    if (state.samples[0]) applySample(state.samples[0], true);
+  $('btnEmptyGoDesign')?.addEventListener('click', () => {
+    switchSidebarTab($('specTextarea')?.value?.trim() ? 'design' : 'spec');
+  });
+  const fetchFromEmptyUrl = () => {
+    const url = $('emptyFigmaUrlInput')?.value?.trim();
+    if (!url) {
+      $('emptyFigmaUrlInput')?.focus();
+      showToast('피그마 기획서 링크를 붙여넣어주세요.');
+      return;
+    }
+    $('figmaUrlInput').value = url;
+    switchSidebarTab('spec');
+    fetchFigmaLink();
+  };
+  $('btnEmptyFetchFigma')?.addEventListener('click', fetchFromEmptyUrl);
+  $('emptyFigmaUrlInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') fetchFromEmptyUrl();
   });
 
   $('btnCopyFigmaSvg').addEventListener('click', copyForFigmaSvg);
@@ -2433,6 +2483,7 @@ async function init() {
   // TDS 공식 컴포넌트 부착 토글 (실시간 즉시 재조립)
   const recomposeShell = () => {
     state.includeGnb = $('chkIncludeGnb').checked;
+    state.includeEventBn = $('chkIncludeEventBn') ? $('chkIncludeEventBn').checked : true;
     state.includeNotice = $('chkIncludeNotice').checked;
     state.includeFooter = $('chkIncludeFooter').checked;
     state.includeSticky = $('chkIncludeSticky') ? $('chkIncludeSticky').checked : true;
@@ -2442,6 +2493,7 @@ async function init() {
     }
   };
   $('chkIncludeGnb').addEventListener('change', recomposeShell);
+  $('chkIncludeEventBn')?.addEventListener('change', recomposeShell);
   $('chkIncludeNotice').addEventListener('change', recomposeShell);
   $('chkIncludeFooter').addEventListener('change', recomposeShell);
   $('chkIncludeSticky')?.addEventListener('change', recomposeShell);

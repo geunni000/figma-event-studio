@@ -166,6 +166,20 @@ export function buildTdsShellCss(isMobile) {
 .tds-mo-icon-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; color: #000000; }
 .tds-mo-subbar-title { font-size: 36px; line-height: 36px; font-weight: 400; color: #000000; letter-spacing: -1px; }
 
+/* === Official TDS Event_Bn (MO 720x480 — Figma 2820:8737 / 2823:6641 실측 1:1) === */
+.tds-event-bn-wrap { width: 100%; max-width: 720px; margin: 0 auto 20px; font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.tds-event-bn { position: relative; width: 720px; height: 480px; padding: 60px 40px; overflow: hidden; display: flex; align-items: flex-start; box-sizing: border-box; background: #EFF6FF; }
+.tds-evbn-text { position: relative; z-index: 2; width: 407px; height: 360px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; flex-shrink: 0; }
+.tds-evbn-info { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.tds-evbn-sub { font-size: 24px; line-height: 1.35; font-weight: 500; color: #000000; letter-spacing: -0.02em; }
+.tds-evbn-title { font-size: 48px; line-height: 1.3; font-weight: 700; color: #000000; letter-spacing: -0.02em; word-break: keep-all; }
+.tds-evbn-t1 { display: block; }
+.tds-evbn-t2 { display: block; color: #305EBF; }
+.tds-evbn-notice { font-size: 18px; line-height: 1.4; font-weight: 500; color: rgba(0, 0, 0, 0.6); letter-spacing: -0.02em; word-break: keep-all; }
+.tds-evbn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid #000000; border-radius: 1000px; padding: 12px 24px 12px 28px; font-size: 24px; line-height: 1.4; font-weight: 500; letter-spacing: -0.03em; color: #000000; background: transparent; text-decoration: none; cursor: pointer; }
+.tds-evbn-img { position: absolute; right: 0; top: 0; width: 400px; height: 480px; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tds-evbn-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
 /* Live MO Notice (꼭 확인하세요! - m.shop.tworld.co.kr x2 실측) */
 .tds-notice-section { width: 100%; max-width: 720px; margin: 0 auto; background: #FFFFFF; padding: 26px 40px 60px; font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: -1px; color: #000000; }
 .tds-notice-card { background: #FFFFFF; }
@@ -256,6 +270,21 @@ export function buildTdsShellCss(isMobile) {
 .tds-pc-event-title-inner { width: 1180px; max-width: 100%; height: 160px; margin: 0 auto; position: relative; display: flex; align-items: center; justify-content: center; }
 .tds-pc-event-title-inner h1 { font-size: 34px; line-height: 44px; font-weight: 400; color: #333333; padding: 0 120px; text-align: center; letter-spacing: -1px; }
 .tds-pc-share { position: absolute; right: 0; top: 68px; height: 24px; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 400; color: #606060; cursor: pointer; }
+
+/* === Official TDS Event_Bn (PC 1920 풀배경 / 1180 박스형 — Figma 2820:8723 / 4761:16531 / 2823:6600 실측 1:1) === */
+.tds-event-bn-wrap { width: 100%; max-width: 1920px; margin: 0 auto 20px; background: #EFF6FF; font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.tds-event-bn-wrap.is-boxed { width: 1180px; max-width: 1180px; }
+.tds-event-bn { position: relative; width: 1180px; max-width: 100%; height: 400px; margin: 0 auto; padding: 60px 50px; overflow: hidden; display: flex; align-items: flex-start; box-sizing: border-box; background: inherit; }
+.tds-evbn-text { position: relative; z-index: 2; width: 520px; display: flex; flex-direction: column; align-items: flex-start; gap: 29px; flex-shrink: 0; }
+.tds-evbn-info { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.tds-evbn-sub { font-size: 24px; line-height: 1.4; font-weight: 400; color: #000000; letter-spacing: -0.02em; }
+.tds-evbn-title { font-size: 44px; line-height: 1.3; font-weight: 700; color: #000000; letter-spacing: -0.02em; word-break: keep-all; }
+.tds-evbn-t1 { display: block; }
+.tds-evbn-t2 { display: block; color: #305EBF; }
+.tds-evbn-notice { font-size: 16px; line-height: 1.45; font-weight: 500; color: rgba(0, 0, 0, 0.6); letter-spacing: -0.02em; min-height: 25px; word-break: keep-all; }
+.tds-evbn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid #000000; border-radius: 1000px; padding: 12px 24px 12px 28px; font-size: 24px; line-height: 1.4; font-weight: 500; letter-spacing: -0.02em; color: #000000; background: transparent; text-decoration: none; cursor: pointer; }
+.tds-evbn-img { position: absolute; left: 630px; top: 0; width: 500px; height: 400px; z-index: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.tds-evbn-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* Live PC Notice (꼭 확인하세요! - shop.tworld.co.kr 실측 1:1) */
 .tds-notice-section { width: 100%; max-width: 1920px; margin: 0 auto; background: #FFFFFF; padding: 48px 0 0; font-family: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; letter-spacing: 0; color: #000000; }
@@ -597,6 +626,84 @@ export function buildTdsStickyHtml({
   </div>`;
 }
 
+export function extractEventBnFromSpec(specText = '', eventTitle = '') {
+  const lines = String(specText || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let inBn = false;
+  const collected = [];
+  for (const line of lines) {
+    if (line.startsWith('## ')) {
+      inBn = /(event[_\s-]*bn|이벤트\s*배너|하단\s*배너|프로모션\s*배너)/i.test(line);
+      continue;
+    }
+    if (inBn) {
+      const cleaned = line
+        .replace(/^\[(제목|소제목|CTA|버튼|안내\/캡션)\]\s*/i, '')
+        .replace(/^[-•*ㆍ]\s*/, '')
+        .trim();
+      if (cleaned && !cleaned.startsWith('#')) collected.push(cleaned);
+    }
+  }
+
+  return {
+    sub: collected[0] || 'T 다이렉트샵 스페셜 이벤트',
+    titleLine1: collected[1] || '한줄 최대 14자',
+    titleHighlight: collected[2] || (eventTitle ? `${eventTitle.slice(0, 14)} 혜택 보기` : '다양한 추가 혜택을 확인해 보세요'),
+    notice: collected[3] || '* 자세한 내용은 자세히 보기 버튼을 통해 확인해 주세요.',
+    ctaText: '자세히 보기',
+    bgColor: '#EFF6FF',
+    imageDataUrl: null,
+  };
+}
+
+export function buildTdsEventBnHtml({
+  isMobile = false,
+  isPcBoxed = false,
+  specText = '',
+  eventTitle = '',
+  customEventBn = null,
+}) {
+  const base = extractEventBnFromSpec(specText, eventTitle);
+  const bn = { ...base, ...(customEventBn || {}) };
+  const bg = bn.bgColor || '#EFF6FF';
+  const arrowSvg = `<svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M8.5 5.5L14 11L8.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const fallbackArtSvg = `<svg width="220" height="220" viewBox="0 0 220 220" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="evbnG1" x1="20" y1="20" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#3617CE" stop-opacity="0.18"/>
+        <stop offset="100%" stop-color="#007EFF" stop-opacity="0.32"/>
+      </linearGradient>
+    </defs>
+    <rect x="28" y="42" width="164" height="136" rx="28" fill="url(#evbnG1)"/>
+    <rect x="52" y="68" width="116" height="84" rx="18" fill="#FFFFFF" fill-opacity="0.82"/>
+    <circle cx="90" cy="104" r="14" fill="#305EBF" fill-opacity="0.35"/>
+    <path d="M68 138L98 112L118 128L136 110L154 138H68Z" fill="#3617CE" fill-opacity="0.28"/>
+  </svg>`;
+
+  return `
+  <section class="tds-event-bn-wrap${!isMobile && isPcBoxed ? ' is-boxed' : ''}" data-section="tds-event-bn" style="background:${escapeHtml(bg)};">
+    <div class="tds-event-bn" style="background:${escapeHtml(bg)};">
+      <div class="tds-evbn-text">
+        <div class="tds-evbn-info">
+          <p class="tds-evbn-sub">${escapeHtml(bn.sub || '')}</p>
+          <h3 class="tds-evbn-title">
+            <span class="tds-evbn-t1">${escapeHtml(bn.titleLine1 || '')}</span>
+            <span class="tds-evbn-t2">${escapeHtml(bn.titleHighlight || '')}</span>
+          </h3>
+          ${bn.notice ? `<p class="tds-evbn-notice">${escapeHtml(bn.notice)}</p>` : `<p class="tds-evbn-notice"></p>`}
+        </div>
+        <a class="tds-evbn-btn" href="#event-bn-cta"><span>${escapeHtml(bn.ctaText || '자세히 보기')}</span>${arrowSvg}</a>
+      </div>
+      <div class="tds-evbn-img">
+        ${bn.imageDataUrl ? `<img src="${bn.imageDataUrl}" alt="Event Banner Visual" />` : fallbackArtSvg}
+      </div>
+    </div>
+  </section>`;
+}
+
 export function buildTdsNoticeHtml({ specText, isMobile = false, customNoticeGroups = null }) {
   const normalizedCustom = Array.isArray(customNoticeGroups)
     ? customNoticeGroups
@@ -764,11 +871,13 @@ export function composeWithTdsComponents(
     specText = '',
     eventTitle = '',
     includeGnb = true,
+    includeEventBn = true,
     includeNotice = true,
     includeFooter = true,
     includeSticky = true,
     stickyStyle = 'split',
     customNoticeGroups = null,
+    customEventBn = null,
   } = {}
 ) {
   if (!rawHtml || typeof rawHtml !== 'string') return rawHtml;
@@ -780,6 +889,7 @@ export function composeWithTdsComponents(
   let html = rawHtml
     .replace(/<!--TDS_SHELL_STYLE_START-->[\s\S]*?<!--TDS_SHELL_STYLE_END-->/g, '')
     .replace(/<!--TDS_GNB_START-->[\s\S]*?<!--TDS_GNB_END-->/g, '')
+    .replace(/<!--TDS_EVENT_BN_START-->[\s\S]*?<!--TDS_EVENT_BN_END-->/g, '')
     .replace(/<!--TDS_STICKY_START-->[\s\S]*?<!--TDS_STICKY_END-->/g, '')
     .replace(/<!--TDS_NOTICE_START-->[\s\S]*?<!--TDS_NOTICE_END-->/g, '')
     .replace(/<!--TDS_FOOTER_START-->[\s\S]*?<!--TDS_FOOTER_END-->/g, '')
@@ -825,6 +935,17 @@ export function composeWithTdsComponents(
     : '';
 
   const bottomBlocks = [];
+  if (includeEventBn) {
+    bottomBlocks.push(
+      `<!--TDS_EVENT_BN_START-->${buildTdsEventBnHtml({
+        isMobile,
+        isPcBoxed,
+        specText,
+        eventTitle: resolvedTitle,
+        customEventBn,
+      })}<!--TDS_EVENT_BN_END-->`
+    );
+  }
   if (includeSticky) {
     bottomBlocks.push(
       `<!--TDS_STICKY_START-->${buildTdsStickyHtml({
