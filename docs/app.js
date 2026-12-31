@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=30';
+} from './figma-bridge.js?v=31';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,12 +14,12 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=30';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=30';
-import { renderBlueprintToHtml } from './module-renderer.js?v=30';
+} from './client-engine.js?v=31';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=31';
+import { renderBlueprintToHtml } from './module-renderer.js?v=31';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
-const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
+const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 const THEME_KEY = 'figma_event_studio_theme_v1';
 
@@ -2315,40 +2315,48 @@ function closeSettingsModal() {
 }
 
 async function init() {
-  // 로컬 서버 API 가용 여부 확인 (GitHub Pages 정적 환경에서는 자동으로 브라우저 엔진 사용)
-  try {
-    const healthRes = await fetch('./api/health');
-    if (healthRes.ok && (healthRes.headers.get('content-type') || '').includes('application/json')) {
-      const health = await healthRes.json();
-      if (health?.ok) {
-        state.backendAvailable = true;
-        state.serverDefaults = health.defaults || {};
-        if (
-          state.settings.provider === 'local' &&
-          !localStorage.getItem(STORAGE_KEY) &&
-          state.serverDefaults.aiProvider &&
-          state.serverDefaults.aiProvider !== 'local'
-        ) {
-          state.settings.provider = state.serverDefaults.aiProvider;
-        }
-        const samplesRes = await fetch('./api/samples');
-        const samplesData = await samplesRes.json();
-        state.samples = samplesData.samples || CLIENT_SAMPLE_SPECS;
-      }
-    }
-  } catch {
-    state.backendAvailable = false;
-  }
-
   updateEngineStatusUi();
   renderSavedProjectsList();
 
-  // 이전 자동저장 작업이 있으면 복원 (샘플 데이터는 제외하고, 실제 작업이 없으면 깔끔한 점선 대기 화면 표시)
+  // 초기 진입 시에는 항상 깔끔한 점선 대기 화면을 유지 (이전 작업이 있으면 하단 버튼 클릭 시에만 복원)
   const autosaved = loadAutosave();
-  const isLegacySample = Boolean(autosaved?.figmaUrl && /\/SAMPLE00\d\//i.test(autosaved.figmaUrl));
-  if (autosaved && autosaved.html && !isLegacySample && (autosaved.canvasWidth === 1920 || autosaved.canvasWidth === 720)) {
-    applyProjectSnapshot(autosaved, true);
+  const isLegacySample = Boolean(
+    autosaved &&
+      ((autosaved.figmaUrl && /\/SAMPLE00\d\//i.test(autosaved.figmaUrl)) ||
+        (autosaved.html && /다채로운 혜택으로 만나는[\s\S]{0,40}플래그십 페스타/.test(autosaved.html)))
+  );
+  const resumeBtn = $('btnResumeAutosave');
+  if (resumeBtn && autosaved && autosaved.html && !isLegacySample) {
+    resumeBtn.textContent = `↺ 이전 작업 이어하기 (${autosaved.title || '최근 시안'})`;
+    resumeBtn.classList.remove('hidden');
+    resumeBtn.addEventListener('click', () => {
+      applyProjectSnapshot(autosaved, false);
+    });
   }
+
+  // 로컬 서버 API 가용 여부는 비동기 확인 (초기 화면 깜빡임 없이 즉시 이벤트 바인딩)
+  fetch('./api/health')
+    .then(async (healthRes) => {
+      if (healthRes.ok && (healthRes.headers.get('content-type') || '').includes('application/json')) {
+        const health = await healthRes.json();
+        if (health?.ok) {
+          state.backendAvailable = true;
+          state.serverDefaults = health.defaults || {};
+          if (
+            state.settings.provider === 'local' &&
+            !localStorage.getItem(STORAGE_KEY) &&
+            state.serverDefaults.aiProvider &&
+            state.serverDefaults.aiProvider !== 'local'
+          ) {
+            state.settings.provider = state.serverDefaults.aiProvider;
+          }
+          updateEngineStatusUi();
+        }
+      }
+    })
+    .catch(() => {
+      state.backendAvailable = false;
+    });
 
   // Event bindings
   $('btnSaveSnapshot').addEventListener('click', (e) => {

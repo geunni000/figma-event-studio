@@ -1460,6 +1460,23 @@ html, body {
   color: #93c5fd;
 }
 
+.empty-resume-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 999px;
+  transition: color 0.14s, background 0.14s;
+}
+.empty-resume-btn:hover {
+  color: var(--text);
+  background: var(--panel-elev);
+}
+
 .canvas-wrapper {
   width: 100%;
   min-height: 100%;

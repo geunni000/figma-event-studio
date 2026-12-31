@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=30" />
+  <link rel="stylesheet" href="./styles.css?v=31" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v30</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v31</span></div>
         </div>
       </div>
 
@@ -511,6 +511,10 @@
               />
               <button type="button" id="btnEmptyFetchFigma" class="empty-url-btn">불러오기</button>
             </div>
+
+            <button type="button" id="btnResumeAutosave" class="empty-resume-btn hidden">
+              ↺ 이전 작업 이어하기
+            </button>
           </div>
 
           <div id="canvasFrameWrapper" class="canvas-wrapper hidden">
@@ -651,6 +655,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=30"></script>
+  <script type="module" src="./app.js?v=31"></script>
 </body>
 </html>
