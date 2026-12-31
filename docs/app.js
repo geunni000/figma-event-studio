@@ -4,7 +4,7 @@ import {
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=33';
+} from './figma-bridge.js?v=35';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -14,14 +14,145 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=33';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=33';
-import { renderBlueprintToHtml } from './module-renderer.js?v=33';
+} from './client-engine.js?v=35';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec, extractEventBnFromSpec } from './tds-components.js?v=35';
+import { renderBlueprintToHtml } from './module-renderer.js?v=35';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v10';
 const PROJECTS_KEY = 'figma_event_studio_projects_v1';
 const THEME_KEY = 'figma_event_studio_theme_v1';
+const AUTH_KEY = 'figma_event_studio_auth_v1';
+const AUTH_SALT = 'tds-studio-gate-2026:';
+const AUTH_HASH_HEX = 'b586343a291f2c19bc972eb03121228dc49161144d7686d818e2a13c8549e03b';
+
+function sha256Fallback(ascii) {
+  const rightRotate = (v, a) => (v >>> a) | (v << (32 - a));
+  const maxWord = Math.pow(2, 32);
+  let result = '';
+  const words = [];
+  const bytes = new TextEncoder().encode(ascii);
+  const asciiBitLength = bytes.length * 8;
+  const hash = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const k = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  for (let i = 0; i < bytes.length; i++) {
+    words[i >> 2] |= bytes[i] << (((3 - i) % 4) * 8);
+  }
+  words[bytes.length >> 2] |= 0x80 << (((3 - bytes.length) % 4) * 8);
+  words[(((bytes.length + 8) >> 6) << 4) + 15] = asciiBitLength;
+  for (let j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = hash[0], e = hash[4];
+      const temp1 =
+        hash[7] +
+        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+        ((e & hash[5]) ^ (~e & hash[6])) +
+        k[i] +
+        (w[i] =
+          i < 16
+            ? w[i] | 0
+            : (w[i - 16] +
+                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+                w[i - 7] +
+                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |
+              0);
+      const temp2 =
+        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash.unshift((temp1 + temp2) | 0);
+      hash[4] = (hash[4] + temp1) | 0;
+      hash.pop();
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+
+async function hashPasscode(raw) {
+  const input = `${AUTH_SALT}${raw}`;
+  try {
+    if (window.crypto?.subtle) {
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {}
+  return sha256Fallback(input);
+}
+
+function setupAuthGate() {
+  const form = $('authLockForm');
+  const input = $('authPasswordInput');
+  const errEl = $('authErrorMsg');
+  const rememberChk = $('chkAuthRemember');
+
+  const unlock = () => {
+    document.documentElement.dataset.authUnlocked = '1';
+    errEl?.classList.add('hidden');
+    if (input) input.value = '';
+    if (state.currentHtml) {
+      requestAnimationFrame(() => applyZoom());
+    }
+  };
+
+  const lock = () => {
+    try {
+      localStorage.removeItem(AUTH_KEY);
+      sessionStorage.removeItem(AUTH_KEY);
+    } catch {}
+    delete document.documentElement.dataset.authUnlocked;
+    errEl?.classList.add('hidden');
+    if (input) {
+      input.value = '';
+      setTimeout(() => input.focus(), 40);
+    }
+  };
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = input?.value || '';
+    const digest = await hashPasscode(val);
+    if (digest === AUTH_HASH_HEX) {
+      try {
+        if (rememberChk?.checked) {
+          localStorage.setItem(AUTH_KEY, AUTH_HASH_HEX);
+        } else {
+          sessionStorage.setItem(AUTH_KEY, AUTH_HASH_HEX);
+        }
+      } catch {}
+      unlock();
+    } else {
+      errEl?.classList.remove('hidden');
+      form.classList.remove('is-shake');
+      void form.offsetWidth;
+      form.classList.add('is-shake');
+      input?.select();
+    }
+  });
+
+  $('btnLockStudio')?.addEventListener('click', () => {
+    lock();
+  });
+}
 
 const state = {
   backendAvailable: false,
@@ -2315,6 +2446,7 @@ function closeSettingsModal() {
 }
 
 async function init() {
+  setupAuthGate();
   updateEngineStatusUi();
   renderSavedProjectsList();
 

@@ -1742,6 +1742,114 @@ html, body {
   gap: 8px;
 }
 
+/* ==========================================================================
+   Password Gate Overlay (Pre-Paint Lock)
+   ========================================================================== */
+html:not([data-auth-unlocked="1"]) .app-shell {
+  display: none !important;
+}
+html[data-auth-unlocked="1"] .auth-lock-overlay {
+  display: none !important;
+}
+
+.auth-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--stage-bg);
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.auth-lock-card {
+  width: 100%;
+  max-width: 380px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 36px 28px 28px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.auth-lock-card.is-shake {
+  animation: authShake 0.32s ease;
+}
+
+@keyframes authShake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+.auth-lock-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.auth-lock-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.auth-lock-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.auth-lock-input-wrap {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.auth-lock-input {
+  flex: 1;
+  height: 40px;
+  font-size: 13px;
+}
+
+.auth-lock-btn {
+  height: 40px;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+.auth-remember-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.auth-lock-error {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger-text);
+  margin-top: 2px;
+}
+
 /* Toast */
 .toast {
   position: fixed;

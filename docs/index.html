@@ -3,19 +3,59 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="googlebot" content="noindex, nofollow" />
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=33" />
+  <link rel="stylesheet" href="./styles.css?v=35" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('figma_event_studio_theme_v1');
+        if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+        var h = 'b586343a291f2c19bc972eb03121228dc49161144d7686d818e2a13c8549e03b';
+        var ok =
+          localStorage.getItem('figma_event_studio_auth_v1') === h ||
+          sessionStorage.getItem('figma_event_studio_auth_v1') === h;
+        if (ok) document.documentElement.dataset.authUnlocked = '1';
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Password Gate Overlay (SHA-256 Verified) -->
+  <div id="authLockOverlay" class="auth-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="authLockTitle">
+    <form id="authLockForm" class="auth-lock-card" autocomplete="off">
+      <div class="auth-lock-icon">🔒</div>
+      <h1 id="authLockTitle" class="auth-lock-title">Figma Event Studio</h1>
+      <p class="auth-lock-sub">비공개 작업 공간입니다. 비밀번호를 입력해 주세요.</p>
+      <div class="auth-lock-input-wrap">
+        <input
+          id="authPasswordInput"
+          type="password"
+          class="input auth-lock-input"
+          placeholder="비밀번호 입력"
+          autocomplete="current-password"
+          autofocus
+        />
+        <button id="btnAuthUnlock" type="submit" class="btn btn-primary auth-lock-btn">잠금 해제</button>
+      </div>
+      <label class="auth-remember-row">
+        <input id="chkAuthRemember" type="checkbox" checked />
+        <span>이 브라우저에서 로그인 유지</span>
+      </label>
+      <p id="authErrorMsg" class="auth-lock-error hidden">비밀번호가 올바르지 않습니다.</p>
+    </form>
+  </div>
+
+  <div id="appShell" class="app-shell">
     <!-- Top Studio Bar (Clean & Minimal) -->
     <header class="topbar">
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v33</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v35</span></div>
         </div>
       </div>
 
@@ -43,6 +83,8 @@
             <div class="dropdown-label">프로젝트 이어하기</div>
             <button id="btnExportProject" class="dropdown-item" disabled>💾 작업 파일 저장 (.json)</button>
             <button id="btnImportProject" class="dropdown-item">📂 작업 파일 불러오기</button>
+            <div class="dropdown-sep"></div>
+            <button id="btnLockStudio" class="dropdown-item">🔒 화면 잠금</button>
           </div>
           <input id="projectFileInput" type="file" accept=".json,.eventstudio.json" class="hidden" />
         </div>
@@ -644,6 +686,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=33"></script>
+  <script type="module" src="./app.js?v=35"></script>
 </body>
 </html>
