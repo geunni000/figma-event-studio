@@ -140,12 +140,11 @@ function normalizeKvOptions(hero = {}, theme = {}, kvOpts = {}) {
 }
 
 function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
-  const strict=theme.preserveCopy;
   const style = hero.heroStyle || theme.heroStyle || 'split-studio';
   const { placement, align, tone, imgPos, imgFit } = normalizeKvOptions(hero, theme, kvOpts);
   const imgInlineStyle = `object-fit:${imgFit};object-position:${imgPos};`;
   const kvImg = images.kv || null;
-  const badges = Array.isArray(hero.badges) ? hero.badges.slice(0, strict ? undefined : 3) : [];
+  const badges = Array.isArray(hero.badges) ? hero.badges.slice(0, 3) : [];
   const isCenteredCopy = align === 'top' || align === 'center';
   const pillsClass = isCenteredCopy ? 'm-hero-pills' : 'm-hero-pills m-pills-left';
 
@@ -153,7 +152,7 @@ function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
               ${hero.eyebrow ? `<div class="m-hero-badge">✦ ${esc(hero.eyebrow)}</div>` : ''}
               <h1 class="${isCard ? 'm-hero-banner-title' : 'm-hero-title'}">
                 ${hero.titleLine1 ? `<span class="${isCard ? 'm-hb-t1' : 'm-hero-t1'}">${esc(hero.titleLine1)}</span>` : ''}
-                <span class="${isCard ? 'm-hb-t2' : 'm-hero-t2'}">${esc(hero.titleHighlight || hero.title || (strict ? '' : 'SPECIAL PROMOTION'))}</span>
+                <span class="${isCard ? 'm-hb-t2' : 'm-hero-t2'}">${esc(hero.titleHighlight || hero.title || 'SPECIAL PROMOTION')}</span>
               </h1>
               ${hero.subtitle ? `<p class="${isCard ? 'm-hero-banner-sub' : 'm-hero-sub'}">${esc(hero.subtitle)}</p>` : ''}
               ${
@@ -276,9 +275,9 @@ function renderHeroSection(hero = {}, theme = {}, images = {}, kvOpts = {}) {
       </header>`;
 }
 
-function renderLineBanner(lineBanner, hero, strict) {
+function renderLineBanner(lineBanner, hero) {
   if (!lineBanner?.headline) return '';
-  const tickets = Array.isArray(lineBanner.tickets) && lineBanner.tickets.length ? lineBanner.tickets.slice(0, strict ? undefined : 2) : strict ? [] : ['T direct', 'SPECIAL'];
+  const tickets = Array.isArray(lineBanner.tickets) && lineBanner.tickets.length ? lineBanner.tickets.slice(0, 2) : ['T direct', 'SPECIAL'];
   const headlineHtml =
     lineBanner.highlight && lineBanner.headline.includes(lineBanner.highlight)
       ? esc(lineBanner.headline).replace(esc(lineBanner.highlight), `<strong>${esc(lineBanner.highlight)}</strong>`)
@@ -293,13 +292,13 @@ function renderLineBanner(lineBanner, hero, strict) {
             <div class="m-timebar-track"><div class="m-timebar-fill"></div></div>
             <div class="m-timebar-meta">
               <div class="m-timebar-label">진행 중인 스페셜 혜택</div>
-              <div class="m-timebar-dday">${esc(hero?.ddayText || (strict ? '' : 'D-7 · 23:59'))}</div>
+              <div class="m-timebar-dday">${esc(hero?.ddayText || 'D-7 · 23:59')}</div>
             </div>
           </div>`
               : ''
           }
           <div class="m-line-banner">
-            <span class="m-line-badge">${esc(lineBanner.badge || (strict ? '' : 'EVENT PICK'))}</span>
+            <span class="m-line-badge">${esc(lineBanner.badge || 'EVENT PICK')}</span>
             <div class="m-line-copy">
               <div class="m-line-main">${headlineHtml}</div>
               ${lineBanner.subtext ? `<div class="m-line-sub">${esc(lineBanner.subtext)}</div>` : ''}
@@ -322,7 +321,7 @@ function renderSectionHeader(sec, icon = '✦') {
           ${
             sec.conditionText
               ? `<div class="m-callout">
-            <span class="m-callout-tag">✦ ${esc(sec.conditionTitle || '')} ✦</span>
+            <span class="m-callout-tag">✦ ${esc(sec.conditionTitle || '참여 · 혜택 조건')} ✦</span>
             <p class="m-callout-text">${esc(sec.conditionText)}</p>
           </div>`
               : ''
@@ -331,7 +330,6 @@ function renderSectionHeader(sec, icon = '✦') {
 }
 
 function renderSectionModule(sec, idx, theme, images) {
-  const strict=theme.preserveCopy;
   const type = sec.type || 'bento-benefits';
   const bgVariants = ['m-bg-white', 'm-bg-tint', 'm-bg-soft'];
   const bgCls = sec.bgTone === 'tint' ? 'm-bg-tint' : sec.bgTone === 'soft' ? 'm-bg-soft' : bgVariants[idx % bgVariants.length];
@@ -348,7 +346,7 @@ function renderSectionModule(sec, idx, theme, images) {
             ${cards
               .map((card, cIdx) => {
                 const tone = card.tone ? `m-bento-${card.tone}` : tones[cIdx % tones.length];
-                const tags = Array.isArray(card.tags) ? card.tags.slice(0, strict ? undefined : 3) : [];
+                const tags = Array.isArray(card.tags) ? card.tags.slice(0, 3) : [];
                 return `
             <div class="m-bento-card ${tone}">
               <div class="m-bento-top">
@@ -365,7 +363,7 @@ function renderSectionModule(sec, idx, theme, images) {
                         .join('')}</div>`
                     : ''
                 }
-                ${strict && !card.ctaText ? '' : `<span class="m-bento-cta">${esc(card.ctaText || (strict ? '' : '혜택 자세히 보기'))} ›</span>`}
+                <span class="m-bento-cta">${esc(card.ctaText || '혜택 자세히 보기')} ›</span>
               </div>
             </div>`;
               })
@@ -417,11 +415,11 @@ function renderSectionModule(sec, idx, theme, images) {
                     .join('')}
                   <div class="m-receipt-line"></div>
                   <div class="m-receipt-total">
-                    <span class="m-r-tk">${esc(p.finalPriceLabel || (strict ? '' : '예상 혜택가'))}</span>
+                    <span class="m-r-tk">${esc(p.finalPriceLabel || '예상 혜택가')}</span>
                     <span class="m-r-tv">${esc(p.finalPrice || '')}</span>
                   </div>
                 </div>
-                ${strict && !p.ctaText ? '' : `<a class="m-card-cta" href="#product-${pIdx + 1}">${esc(p.ctaText || (strict ? '' : '구매하기'))}</a>`}
+                <a class="m-card-cta" href="#product-${pIdx + 1}">${esc(p.ctaText || '구매하기')}</a>
               </div>
             </article>`;
               })
@@ -450,7 +448,7 @@ function renderSectionModule(sec, idx, theme, images) {
                 ${c.condition ? `<p class="m-coupon-cond">${esc(c.condition)}</p>` : ''}
               </div>
               <div class="m-coupon-stub">
-                ${strict && !c.ctaText ? '' : `<span class="m-coupon-dl">${esc(c.ctaText || (strict ? '' : '쿠폰 받기'))}</span>`}
+                <span class="m-coupon-dl">${esc(c.ctaText || '쿠폰 받기')}</span>
               </div>
             </div>`
               )
@@ -472,7 +470,7 @@ function renderSectionModule(sec, idx, theme, images) {
               <h2 class="m-eb-title">${renderTwoTone(sec.title || '', sec.highlightWord || '')}</h2>
               ${sec.description ? `<p class="m-eb-desc">${esc(sec.description)}</p>` : ''}
               ${sec.note ? `<p class="m-eb-note">* ${esc(sec.note)}</p>` : ''}
-              ${strict && !sec.ctaText ? '' : `<a class="m-eb-btn" href="#event-detail">${esc(sec.ctaText || (strict ? '' : '자세히 보기'))} →</a>`}
+              <a class="m-eb-btn" href="#event-detail">${esc(sec.ctaText || '자세히 보기')} →</a>
             </div>
             <div class="m-event-bn-visual">
               ${
@@ -494,7 +492,7 @@ function renderSectionModule(sec, idx, theme, images) {
         <div class="ev-inner">
           <div class="m-hl-wrap">
             <button type="button" class="m-hl-head" onclick="this.parentElement.classList.toggle('is-closed')">
-              <h2 class="m-hl-title">${esc(sec.title || (strict ? '' : '주요 하이라이트'))}</h2>
+              <h2 class="m-hl-title">${esc(sec.title || '주요 하이라이트')}</h2>
               <span class="m-hl-chev">⌃</span>
             </button>
             <div class="m-hl-body">
@@ -509,14 +507,14 @@ function renderSectionModule(sec, idx, theme, images) {
 
   // 6) 좌측 타이틀 + 우측 2열 특가 쇼케이스 (와이어프레임: 위클리 스페셜 Pick)
   if (type === 'showcase-split') {
-    const products = Array.isArray(sec.products) ? sec.products.slice(0, strict ? undefined : 4) : [];
+    const products = Array.isArray(sec.products) ? sec.products.slice(0, 4) : [];
     return `
       <section class="m-sec m-bg-tint" data-section="showcase-${idx}">
         <div class="ev-inner">
           <div class="m-showcase-grid">
             <div class="m-showcase-side">
               ${sec.eyebrow ? `<p class="m-side-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-              <h2 class="m-side-title">${renderTwoTone(sec.title || (strict ? '' : '이번 주의 특가 쇼케이스'), sec.highlightWord || '')}</h2>
+              <h2 class="m-side-title">${renderTwoTone(sec.title || '이번 주의 특가 쇼케이스', sec.highlightWord || '')}</h2>
               ${sec.subtitle ? `<p class="m-side-sub">${esc(sec.subtitle)}</p>` : ''}
             </div>
             <div class="m-showcase-cards">
@@ -525,11 +523,11 @@ function renderSectionModule(sec, idx, theme, images) {
                 .map(
                   (p, pIdx) => `
               <article class="m-sc-card">
-                <div class="m-sc-top-price">${esc(p.topPrice || p.finalPrice || (strict ? '' : '특가 혜택'))}</div>
+                <div class="m-sc-top-price">${esc(p.topPrice || p.finalPrice || '특가 혜택')}</div>
                 <div class="m-sc-main">
                   <div class="m-sc-visual">${fallbackProductSvg(p.name || 'phone', pIdx, theme.primary, theme.accent)}</div>
                   <div class="m-sc-info">
-                    <h3 class="m-sc-name">${esc(p.name || (strict ? '' : '추천 단말'))}</h3>
+                    <h3 class="m-sc-name">${esc(p.name || '추천 단말')}</h3>
                     ${p.spec ? `<p class="m-sc-spec">${esc(p.spec)}</p>` : ''}
                     <div class="m-sc-dots">
                       <span class="m-color-dot" style="background:#1F2937"></span>
@@ -539,14 +537,14 @@ function renderSectionModule(sec, idx, theme, images) {
                     ${
                       p.discountAmount || p.discountHighlight
                         ? `<div class="m-sc-disc-box">
-                      <span class="m-sc-disc-lbl">${esc(p.discountHighlight || (strict ? '' : '최대 할인'))}</span>
+                      <span class="m-sc-disc-lbl">${esc(p.discountHighlight || '최대 할인')}</span>
                       <strong class="m-sc-disc-val">${esc(p.discountAmount || '')}</strong>
                     </div>`
                         : ''
                     }
                   </div>
                 </div>
-                ${strict && !p.ctaText ? '' : `<a class="m-sc-cta" href="#showcase-${pIdx + 1}">${esc(p.ctaText || (strict ? '' : '바로 주문하기'))} ›</a>`}
+                <a class="m-sc-cta" href="#showcase-${pIdx + 1}">${esc(p.ctaText || '바로 주문하기')} ›</a>
               </article>`
                 )
                 .join('')}
@@ -562,14 +560,14 @@ function renderSectionModule(sec, idx, theme, images) {
 
   // 7) 카테고리 탭 + 가로 분할 실속 콜렉션 카드 (와이어프레임: 한눈에 보는 실속 콜렉션)
   if (type === 'tabbed-collection') {
-    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : strict ? [] : ['추천', '시니어', '키즈'];
-    const products = Array.isArray(sec.products) ? sec.products.slice(0, strict ? undefined : 4) : [];
+    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : ['추천', '시니어', '키즈'];
+    const products = Array.isArray(sec.products) ? sec.products.slice(0, 4) : [];
     return `
       <section class="m-sec m-bg-white" data-section="collection-${idx}">
         <div class="ev-inner">
           <div class="m-left-head">
             ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-            <h2 class="m-left-title">${renderTwoTone(sec.title || (strict ? '' : '한눈에 보는 실속 콜렉션'), sec.highlightWord || '')}</h2>
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '한눈에 보는 실속 콜렉션', sec.highlightWord || '')}</h2>
           </div>
           <div class="m-tab-toolbar">
             <div class="m-tab-pills">
@@ -591,13 +589,13 @@ function renderSectionModule(sec, idx, theme, images) {
             ${products
               .slice(0, 2)
               .map((p, pIdx) => {
-                const details = Array.isArray(p.details) ? p.details.slice(0, strict ? undefined : 3) : [];
+                const details = Array.isArray(p.details) ? p.details.slice(0, 3) : [];
                 return `
             <article class="m-col-card">
               <div class="m-col-left">
-                <div class="m-col-visual">${fallbackProductSvg(p.name || (strict ? '' : 'Galaxy A'), pIdx, theme.primary, theme.accent)}</div>
-                <h3 class="m-col-name">${esc(p.name || (strict ? '' : 'Galaxy A'))}</h3>
-                ${strict && !p.ctaText ? '' : `<a class="m-col-cta" href="#col-${pIdx + 1}">${esc(p.ctaText || (strict ? '' : '바로 주문하기'))} ›</a>`}
+                <div class="m-col-visual">${fallbackProductSvg(p.name || 'Galaxy A', pIdx, theme.primary, theme.accent)}</div>
+                <h3 class="m-col-name">${esc(p.name || 'Galaxy A')}</h3>
+                <a class="m-col-cta" href="#col-${pIdx + 1}">${esc(p.ctaText || '바로 주문하기')} ›</a>
               </div>
               <div class="m-col-right">
                 <div class="m-col-rows">
@@ -615,8 +613,8 @@ function renderSectionModule(sec, idx, theme, images) {
                     .join('')}
                 </div>
                 <div class="m-col-total">
-                  <span class="m-col-tk">${esc(p.finalPriceLabel || (strict ? '' : '월 납부 금액'))}</span>
-                  <strong class="m-col-tv">${esc(p.finalPrice || (strict ? '' : '0원'))}</strong>
+                  <span class="m-col-tk">${esc(p.finalPriceLabel || '월 납부 금액')}</span>
+                  <strong class="m-col-tv">${esc(p.finalPrice || '0원')}</strong>
                 </div>
               </div>
             </article>`;
@@ -631,7 +629,7 @@ function renderSectionModule(sec, idx, theme, images) {
   if (type === 'asymmetric-hub') {
     const mainCard = sec.mainCard || (Array.isArray(sec.cards) ? sec.cards[0] : {}) || {};
     const sideCards = Array.isArray(sec.sideCards)
-      ? sec.sideCards.slice(0, strict ? undefined : 2)
+      ? sec.sideCards.slice(0, 2)
       : Array.isArray(sec.cards)
       ? sec.cards.slice(1, 3)
       : [];
@@ -641,7 +639,7 @@ function renderSectionModule(sec, idx, theme, images) {
         <div class="ev-inner">
           <div class="m-left-head">
             ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-            <h2 class="m-left-title">${renderTwoTone(sec.title || (strict ? '' : '여기서 더 알뜰하게, 베네핏 허브'), sec.highlightWord || '')}</h2>
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '여기서 더 알뜰하게, 베네핏 허브', sec.highlightWord || '')}</h2>
           </div>
           <div class="m-hub-grid">
             <article class="m-hub-main">
@@ -657,7 +655,7 @@ function renderSectionModule(sec, idx, theme, images) {
                 }
               </div>
               <div class="m-hub-main-foot">
-                ${strict && !mainCard.ctaText ? '' : `<a class="m-hub-cta" href="#hub-main">${esc(mainCard.ctaText || (strict ? '' : '이벤트 참여하기'))} ›</a>`}
+                <a class="m-hub-cta" href="#hub-main">${esc(mainCard.ctaText || '이벤트 참여하기')} ›</a>
                 ${mainCard.note ? `<p class="m-hub-note">${esc(mainCard.note)}</p>` : ''}
               </div>
             </article>
@@ -669,7 +667,7 @@ function renderSectionModule(sec, idx, theme, images) {
                 <div class="m-hub-mini-copy">
                   ${sc.eyebrow || sc.tag ? `<span class="m-hub-mini-eyebrow">${esc(sc.eyebrow || sc.tag)}</span>` : ''}
                   <h3 class="m-hub-mini-title">${esc(sc.title || sc.value || '')}</h3>
-                  ${strict && !sc.ctaText ? '' : `<a class="m-hub-mini-link" href="#hub-side-${si + 1}">${esc(sc.ctaText || (strict ? '' : '자세히 보기'))} ›</a>`}
+                  <a class="m-hub-mini-link" href="#hub-side-${si + 1}">${esc(sc.ctaText || '자세히 보기')} ›</a>
                 </div>
                 <div class="m-hub-mini-thumb">
                   ${fallbackProductSvg(sc.title || 'gift', si + 1, theme.primary, theme.accent)}
@@ -688,19 +686,19 @@ function renderSectionModule(sec, idx, theme, images) {
     const rows =
       Array.isArray(sec.rows) && sec.rows.length
         ? sec.rows
-        : [{ subheading: sec.subtitle || (strict ? '' : '지금 구매 타이밍'), promo: sec.promo || {}, items: sec.products || [] }];
+        : [{ subheading: sec.subtitle || '지금 구매 타이밍', promo: sec.promo || {}, items: sec.products || [] }];
     return `
       <section class="m-sec m-bg-white" data-section="shelf-${idx}">
         <div class="ev-inner">
           <div class="m-left-head">
             ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-            <h2 class="m-left-title">${renderTwoTone(sec.title || (strict ? '' : '지금 주목해야 할 특별 라인업'), sec.highlightWord || '')}</h2>
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '지금 주목해야 할 특별 라인업', sec.highlightWord || '')}</h2>
           </div>
           <div class="m-shelf-rows">
             ${rows
               .map((row, rIdx) => {
                 const promo = row.promo || {};
-                const items = Array.isArray(row.items) ? row.items.slice(0, strict ? undefined : 4) : [];
+                const items = Array.isArray(row.items) ? row.items.slice(0, 4) : [];
                 return `
             <div class="m-shelf-block">
               <div class="m-shelf-head">
@@ -713,7 +711,7 @@ function renderSectionModule(sec, idx, theme, images) {
               <div class="m-shelf-grid">
                 <div class="m-shelf-promo ${rIdx % 2 === 1 ? 'is-alt' : ''}">
                   <div>
-                    <h4 class="m-sp-title">${esc(promo.title || (strict ? '' : '타임딜 시작!'))}</h4>
+                    <h4 class="m-sp-title">${esc(promo.title || '타임딜 시작!')}</h4>
                     ${promo.subtitle ? `<p class="m-sp-sub">${esc(promo.subtitle)}</p>` : ''}
                   </div>
                   ${promo.period ? `<div class="m-sp-period">${esc(promo.period)}</div>` : ''}
@@ -724,9 +722,9 @@ function renderSectionModule(sec, idx, theme, images) {
                       (it, ii) => `
                   <article class="m-mini-prod">
                     <div class="m-mp-img">${fallbackProductSvg(it.name || 'phone', rIdx * 4 + ii, theme.primary, theme.accent)}</div>
-                    <div class="m-mp-name">${esc(it.name || (strict ? '' : '추천 모델'))}</div>
+                    <div class="m-mp-name">${esc(it.name || '추천 모델')}</div>
                     <div class="m-mp-price">${esc(it.price || '')}</div>
-                    ${strict && !it.ctaText ? '' : `<span class="m-mp-link">${esc(it.ctaText || (strict ? '' : '자세히 보기'))} ›</span>`}
+                    <span class="m-mp-link">${esc(it.ctaText || '자세히 보기')} ›</span>
                   </article>`
                     )
                     .join('')}
@@ -742,16 +740,16 @@ function renderSectionModule(sec, idx, theme, images) {
 
   // 10) 카테고리 탭 + 요금제 큐레이션 카드 (와이어프레임: 나에게 맞는 요금제 큐레이션)
   if (type === 'plan-curation') {
-    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : strict ? [] : ['추천', '0 청년', '시니어', '키즈'];
+    const tabs = Array.isArray(sec.tabs) && sec.tabs.length ? sec.tabs : ['추천', '0 청년', '시니어', '키즈'];
     const plan = sec.plan || {};
-    const perks = Array.isArray(sec.perks) ? sec.perks.slice(0, strict ? undefined : 4) : [];
+    const perks = Array.isArray(sec.perks) ? sec.perks.slice(0, 4) : [];
     const perkIcons = ['👑', '🎬', '💎', '⌚'];
     return `
       <section class="m-sec m-bg-tint" data-section="plan-${idx}">
         <div class="ev-inner">
           <div class="m-left-head">
             ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-            <h2 class="m-left-title">${renderTwoTone(sec.title || (strict ? '' : '나에게 맞는 요금제 큐레이션'), sec.highlightWord || '')}</h2>
+            <h2 class="m-left-title">${renderTwoTone(sec.title || '나에게 맞는 요금제 큐레이션', sec.highlightWord || '')}</h2>
           </div>
           <div class="m-tab-toolbar">
             <div class="m-tab-pills">
@@ -772,13 +770,13 @@ function renderSectionModule(sec, idx, theme, images) {
           <div class="m-plan-split">
             <div class="m-plan-main">
               <div>
-                <span class="m-plan-badge">${esc(plan.badge || (strict ? '' : '다이렉트 플랜'))}</span>
-                <h3 class="m-plan-name">${esc(plan.name || (strict ? '' : '다이렉트5G 62'))}</h3>
-                <p class="m-plan-data">${esc(plan.data || (strict ? '' : '데이터 무제한 + 추가 테더링 60GB'))}</p>
+                <span class="m-plan-badge">${esc(plan.badge || '다이렉트 플랜')}</span>
+                <h3 class="m-plan-name">${esc(plan.name || '다이렉트5G 62')}</h3>
+                <p class="m-plan-data">${esc(plan.data || '데이터 무제한 + 추가 테더링 60GB')}</p>
               </div>
               <div class="m-plan-bottom">
-                ${strict && !plan.ctaText ? '' : `<a class="m-plan-link" href="#plan-detail">${esc(plan.ctaText || (strict ? '' : '자세히 보기'))} ›</a>`}
-                <strong class="m-plan-price">${esc(plan.price || (strict ? '' : '월 62,000원'))}</strong>
+                <a class="m-plan-link" href="#plan-detail">${esc(plan.ctaText || '자세히 보기')} ›</a>
+                <strong class="m-plan-price">${esc(plan.price || '월 62,000원')}</strong>
               </div>
             </div>
             <div class="m-plan-perks">
@@ -805,7 +803,7 @@ function renderSectionModule(sec, idx, theme, images) {
         <div class="ev-inner">
           <div class="m-left-head">
             ${sec.eyebrow ? `<p class="m-left-eyebrow">${esc(sec.eyebrow)}</p>` : ''}
-            <h2 class="m-left-title">${esc(sec.title || (strict ? '' : '자주 묻는 질문'))}</h2>
+            <h2 class="m-left-title">${esc(sec.title || '자주 묻는 질문')}</h2>
           </div>
           <div class="m-faq-list">
             ${faqs
@@ -819,7 +817,7 @@ function renderSectionModule(sec, idx, theme, images) {
               </button>
               <div class="m-faq-a">
                 <span class="m-faq-badge-a">A.</span>
-                <p class="m-faq-atext">${esc(f.a || f.answer || (strict ? '' : '자세한 내용은 이벤트 상세 안내에서 확인하실 수 있습니다.'))}</p>
+                <p class="m-faq-atext">${esc(f.a || f.answer || '자세한 내용은 이벤트 상세 안내에서 확인하실 수 있습니다.')}</p>
               </div>
             </div>`
               )
@@ -866,15 +864,15 @@ export function renderBlueprintToHtml(
 ) {
   const t = {
     bg: '#FFFFFF',
-    sectionTint: '#FFF4F6',
-    sectionSoft: '#F3F6FF',
-    darkSurface: '#0D1024',
+    sectionTint: '#F5F5F5',
+    sectionSoft: '#F2F2F2',
+    darkSurface: '#0F005B',
     cardSurface: '#FFFFFF',
     primary: '#3617CE',
     accent: '#FF404E',
-    text: '#111111',
+    text: '#222222',
     muted: '#5E5E5E',
-    border: '#E5E8F0',
+    border: '#EEEEEE',
     heroStyle: 'split-studio',
     heroBgGradient:
       'radial-gradient(circle at 26% 32%, rgba(92,160,255,0.42) 0%, transparent 45%), radial-gradient(circle at 78% 24%, rgba(255,64,78,0.24) 0%, transparent 42%), linear-gradient(135deg, #0D0636 0%, #24138F 46%, #4C3CE0 100%)',
@@ -883,7 +881,6 @@ export function renderBlueprintToHtml(
     badgeText: '#FFFFFF',
     highlightColor: 'rgba(255, 64, 78, 0.16)',
     ...(blueprint?.theme || {}),
-    preserveCopy: Boolean(blueprint?.preserveCopy),
   };
 
   const isDarkBg = /^#0|^#1[0-5]/i.test(t.bg);
@@ -906,7 +903,7 @@ export function renderBlueprintToHtml(
       background: ${isPcBoxed ? '#FFFFFF' : t.bg};
       color: ${t.text};
       line-height: 1.45;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.01em;
       -webkit-font-smoothing: antialiased;
     }
     .ev-page { width: 100%; max-width: 1920px; margin: 0 auto; background: ${isPcBoxed ? '#FFFFFF' : t.bg}; overflow: hidden; }
@@ -1315,7 +1312,7 @@ export function renderBlueprintToHtml(
   <main class="ev-page">
     <div class="ev-boxed-wrap">
 ${renderHeroSection(hero, t, images, { kvPlacement, kvTextAlign, kvTextTone, kvImgPos, kvImgFit })}
-${renderLineBanner(blueprint?.lineBanner, hero, t.preserveCopy)}
+${renderLineBanner(blueprint?.lineBanner, hero)}
 ${sectionsHtml}
     </div>
   </main>

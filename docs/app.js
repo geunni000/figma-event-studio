@@ -1,11 +1,10 @@
-import { activeGuide, initGuide, updateGuide, checkGuide } from './design-guide.js?v=27';
 import {
   extractSceneGraph,
   buildFigmaSvg,
   buildCombinedPcMoFigmaSvg,
   buildCombinedPcMoPluginPayload,
   renderSceneToPngBlob,
-} from './figma-bridge.js?v=27';
+} from './figma-bridge.js?v=28';
 import {
   CLIENT_SAMPLE_SPECS,
   generateLocalClientPage,
@@ -15,9 +14,9 @@ import {
   generateAiImageDirect,
   buildSamsungKvCompositionHint,
   refineNoticeGroupsDirect,
-} from './client-engine.js?v=27';
-import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=27';
-import { renderBlueprintToHtml } from './module-renderer.js?v=27';
+} from './client-engine.js?v=28';
+import { composeWithTdsComponents, extractNoticeGroupsFromSpec } from './tds-components.js?v=28';
+import { renderBlueprintToHtml } from './module-renderer.js?v=28';
 
 const STORAGE_KEY = 'figma_event_studio_settings_v1';
 const AUTOSAVE_KEY = 'figma_event_studio_autosave_v9';
@@ -36,7 +35,7 @@ const state = {
   includeGnb: true,
   includeNotice: true,
   includeFooter: true,
-  includeSticky: false,
+  includeSticky: true,
   stickyStyle: 'split',
   kvPlacement: 'bg-seamless', // 'bg-seamless' | 'bg-blend' | 'card-box'
   kvTextAlign: 'left', // 'left' | 'right' | 'top' | 'center'
@@ -50,8 +49,8 @@ const state = {
   colorPalette: {
     primary: '#3617CE',
     accent: '#FF404E',
-    tint: '#F6F7FB',
-    dark: '#181B2C',
+    tint: '#F5F5F5',
+    dark: '#0F005B',
   },
   selectMode: true,
   selectedSection: null, // { key, index, label }
@@ -178,7 +177,6 @@ function applyProjectSnapshot(snap, silent = false) {
 
   $('figmaUrlInput').value = snap.figmaUrl || '';
   $('specTextarea').value = snap.specText || '';
-  updateGuide();
   $('customPromptInput').value = snap.customPrompt || '';
   if ($('chkIncludeGnb')) $('chkIncludeGnb').checked = state.includeGnb;
   if ($('chkIncludeNotice')) $('chkIncludeNotice').checked = state.includeNotice;
@@ -434,8 +432,6 @@ function updateSizeBadge() {
 
 function renderHtmlInPreview(html, { skipCompose = false } = {}) {
   const specText = $('specTextarea')?.value || '';
-  const strict=Boolean($('guideOn')?.checked && $('guideLock')?.checked);
-  const lockedGroups=strict ? extractNoticeGroupsFromSpec(specText,true) : null;
   const pcHtml = skipCompose
     ? html
     : composeWithTdsComponents(html, {
@@ -444,11 +440,11 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         specText,
         eventTitle: state.currentTitle,
         includeGnb: state.includeGnb,
-        includeNotice: state.includeNotice && (!strict || lockedGroups.length>0),
+        includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
-        customNoticeGroups: state.customNoticeGroups || lockedGroups,
+        customNoticeGroups: state.customNoticeGroups,
       });
 
   const moHtml = skipCompose
@@ -459,18 +455,16 @@ function renderHtmlInPreview(html, { skipCompose = false } = {}) {
         specText,
         eventTitle: state.currentTitle,
         includeGnb: state.includeGnb,
-        includeNotice: state.includeNotice && (!strict || lockedGroups.length>0),
+        includeNotice: state.includeNotice,
         includeFooter: state.includeFooter,
         includeSticky: state.includeSticky,
         stickyStyle: state.stickyStyle,
-        customNoticeGroups: state.customNoticeGroups || lockedGroups,
+        customNoticeGroups: state.customNoticeGroups,
       });
 
   if (!skipCompose) {
     state.rawBodyHtml = html;
   }
-  updateGuide();
-  checkGuide(pcHtml);
   state.currentPcHtml = pcHtml;
   state.currentMoHtml = moHtml;
   state.currentHtml = state.viewMode === 'mo' ? moHtml : pcHtml;
@@ -652,6 +646,11 @@ function switchSidebarTab(tabName = 'spec') {
   $('sbPaneSpec')?.classList.toggle('hidden', tabName !== 'spec');
   $('sbPaneDesign')?.classList.toggle('hidden', tabName !== 'design');
   $('sbPaneEdit')?.classList.toggle('hidden', tabName !== 'edit');
+
+  // 1. 기획서: 다음 단계 버튼 / 2. 디자인: 최종 생성 버튼 / 3. 부분 수정: 하단 생성 바 숨김
+  $('sidebarFooter')?.classList.toggle('hidden', tabName === 'edit');
+  $('btnGoDesignStep')?.classList.toggle('hidden', tabName !== 'spec');
+  $('btnGenerate')?.classList.toggle('hidden', tabName !== 'design');
 }
 
 function applyTheme(theme) {
@@ -1423,7 +1422,6 @@ async function fetchFigmaLink() {
     }
 
     $('specTextarea').value = data.specText || '';
-  updateGuide();
     state.currentTitle = data.frameName || data.fileName || 'Figma Event Page';
     state.previewImageUrl = data.previewImageUrl || null;
 
@@ -1438,7 +1436,7 @@ async function fetchFigmaLink() {
       $('figmaThumbImg').classList.add('hidden');
     }
 
-    showToast(`피그마 기획서(${data.sectionCount}개 섹션) 추출 완료! 이제 화면을 생성하세요.`);
+    showToast(`피그마 기획서(${data.sectionCount}개 섹션) 불러오기 완료! [다음: 2. 디자인 설정으로]에서 레퍼런스·디렉팅 후 생성하세요.`, 4500);
   } catch (err) {
     showToast(`오류: ${err.message}`, 4500);
     if (err.message.includes('Token') || err.message.includes('토큰')) {
@@ -1656,7 +1654,7 @@ async function generatePage() {
 
   try {
     let data;
-    if (state.backendAvailable && !activeGuide()) {
+    if (state.backendAvailable) {
       const res = await fetch('./api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1685,7 +1683,6 @@ async function generatePage() {
       if (!res.ok) throw new Error(data.error || '화면 생성에 실패했습니다.');
     } else {
       data = await callAiClientDirect({
-        guide: activeGuide(),
         provider: state.settings.provider,
         apiKey: state.settings.apiKey,
         model: state.settings.model,
@@ -1751,7 +1748,6 @@ async function refinePage() {
   btn.textContent = '반영 중...';
 
   try {
-    if (state.selectedSection?.key === 'tds-notice' && activeGuide()?.lock) { showToast('유의사항 문구 수정은 원문 유지 해제 후 이용해 주세요.'); return; }
     if (state.selectedSection?.key === 'tds-notice') {
       const specText = $('specTextarea').value.trim();
       const baseGroups =
@@ -1774,7 +1770,7 @@ async function refinePage() {
     }
 
     let data;
-    if (state.backendAvailable && !activeGuide()) {
+    if (state.backendAvailable) {
       const res = await fetch('./api/refine', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1805,7 +1801,6 @@ async function refinePage() {
       if (!res.ok) throw new Error(data.error || '수정에 실패했습니다.');
     } else {
       data = await callAiClientDirect({
-        guide: activeGuide(),
         provider: state.settings.provider,
         apiKey: state.settings.apiKey,
         model: state.settings.model,
@@ -1879,7 +1874,7 @@ async function regenerateKvImageOnly() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           apiKey: state.settings.apiKey,
-          prompt: variationPrompt + ' ' + (activeGuide()?.kv || ''),
+          prompt: variationPrompt,
           referenceImageDataUrl: state.referenceImageDataUrl,
         }),
       });
@@ -1890,7 +1885,7 @@ async function regenerateKvImageOnly() {
       const imgRes = await generateAiImageDirect({
         provider: state.settings.provider,
         apiKey: state.settings.apiKey,
-        prompt: variationPrompt + ' ' + (activeGuide()?.kv || ''),
+        prompt: variationPrompt,
         referenceImageDataUrl: state.referenceImageDataUrl,
         aspectRatio: kvAspectRatio,
       });
@@ -1924,7 +1919,6 @@ async function regenerateKvImageOnly() {
 function applySample(sample, autoGenerate = true) {
   $('figmaUrlInput').value = sample.figmaUrl;
   $('specTextarea').value = sample.specText;
-  updateGuide();
   state.currentTitle = sample.title;
   state.previewImageUrl = null;
 
@@ -2152,10 +2146,6 @@ function closeSettingsModal() {
 }
 
 async function init() {
-  $('guidePick').onclick=()=>$('guideUpload').click();
-  $('guideQA').onchange=()=>checkGuide(state.currentPcHtml);
-  const guideReady=await initGuide();
-  $('stickyStyleSegment')?.classList.toggle('hidden',!state.includeSticky);
   // 로컬 서버 API 가용 여부 확인 (GitHub Pages 정적 환경에서는 자동으로 브라우저 엔진 사용)
   try {
     const healthRes = await fetch('./api/health');
@@ -2192,7 +2182,10 @@ async function init() {
     btn.type = 'button';
     btn.className = 'chip';
     btn.textContent = `${sample.title} (${sample.badge})`;
-    btn.addEventListener('click', () => applySample(sample, true));
+    btn.addEventListener('click', () => {
+      applySample(sample, false);
+      showToast(`샘플 기획서 "${sample.title}"을 불러왔습니다! [다음: 2. 디자인 설정으로]에서 레퍼런스·디렉팅 후 생성하세요.`, 4000);
+    });
     chipContainer.appendChild(btn);
   });
 
@@ -2206,7 +2199,6 @@ async function init() {
   } else if (state.samples[0]) {
     applySample(state.samples[0], false);
     const initial = generateLocalClientPage({
-      guide: guideReady ? activeGuide() : null,
       specText: state.samples[0].specText,
       mood: state.samples[0].mood,
       canvasWidth: state.canvasWidth,
@@ -2577,6 +2569,14 @@ async function init() {
     if (!btn) return;
     switchSidebarTab(btn.dataset.sbtab);
   });
+  $('btnGoDesignStep')?.addEventListener('click', () => {
+    if (!$('specTextarea')?.value?.trim()) {
+      showToast('먼저 피그마 링크를 불러오거나 기획서·컨셉 내용을 입력해주세요.');
+      return;
+    }
+    switchSidebarTab('design');
+  });
+  switchSidebarTab('spec');
 
   // 상단 내보내기·파일 드롭다운
   const exportBtn = $('btnToggleExportMenu');

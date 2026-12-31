@@ -406,7 +406,6 @@ function buildProductIllustrationSvg(name, idx, theme) {
 }
 
 export function generateLocalEventPage({
-  guide=null, colorPalette=null,
   specText,
   mood,
   canvasWidth = 1920,
@@ -415,11 +414,7 @@ export function generateLocalEventPage({
   priority = 'pc',
   customPrompt = '',
 }) {
-  const id=Number(guide?.refs?.[0]?.id);
-  const suggested=[3,8,10,11,14,16,25,34].includes(id)?'럭셔리 다크':[4,6,19,27,28,33].includes(id)?'팝 & 키치':[2,7,12,21].includes(id)?'페스티벌/세일':id?'TDS 기본 가이드':null;
-  const theme = {...pickTheme(`${specText} ${customPrompt}`, THEMES[mood]?mood:suggested)};
-  if(guide && colorPalette)Object.assign(theme,{primary:colorPalette.primary,accent:colorPalette.accent});
-  if(guide?.lock)specText=specText.replace(/^## \[디자인 콘셉트[^]*?(?=^## |(?![^]))/m,'').replace(/^\[(?:기획자 메모|레이아웃 구조|이미지 슬롯)\].*$/gm,'');
+  const theme = pickTheme(`${specText} ${customPrompt}`, mood);
   const sections = parseSpecSections(specText);
   const isDark = theme.name === '럭셔리 다크';
   const isPcBoxed = layoutMode === 'pc-boxed';
@@ -609,7 +604,7 @@ export function generateLocalEventPage({
     })
     .join('\n');
 
-  let html = `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -1072,21 +1067,6 @@ ${bodySectionsHtml}
 </body>
 </html>`;
 
-  if(guide?.lock){
-    const draw=(items,hero)=>items.map((raw,j)=>{
-      const cta=/^(?:CTA(?: 버튼)?|버튼)\s*[:：]/i.test(raw);
-      const label=escapeHtml(stripTag(raw).replace(/^(?:CTA(?: 버튼)?|버튼)\s*[:：]\s*/i,''));
-      if(cta)return `<span class="ev-cta-btn">${label}</span>`;
-      if(j===0||raw.startsWith('[제목]'))return hero?`<h1 class="ev-hero-title">${label}</h1>`:`<h2 class="ev-sec-title">${label}</h2>`;
-      return `<p style="font-size:${hero?26:22}px;line-height:1.55;margin:16px 0;word-break:keep-all;overflow-wrap:anywhere">${label}</p>`;
-    }).join('');
-    const sectionsOut=sections.slice(1).map((sec,i)=>{
-      const notice=/유의사항|꼭 확인/.test(sec.title);
-      return `<section class="ev-section ${notice?'ev-notice':i%2?'ev-section-tint':'ev-section-white'}" data-section="${notice?'notice':'benefit'}-${i}"><div class="ev-inner" style="padding-inline:5%;text-align:center">${draw(sec.items,false)}</div></section>`;
-    }).join('');
-    html=html.replace(/<div class="ev-hero-copy">[^]*?(?=<div class="ev-hero-visual">)/,()=>`<div class="ev-hero-copy">${draw(heroSec.items,true)}</div>`)
-      .replace(/<section class="ev-ribbon-section"[^]*?(?=<\/main>)/,()=>sectionsOut+'</div>');
-  }
   return {
     concept: {
       title: `${theme.name} (TDS 실무 스타일)`,

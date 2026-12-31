@@ -6,7 +6,7 @@
   <title>Figma Event Studio — 기획서 링크로 이벤트 페이지 자동 생성</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#ffffff" />
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=28" />
 </head>
 <body>
   <div class="app-shell">
@@ -15,7 +15,7 @@
       <div class="brand">
         <div class="brand-icon">F</div>
         <div class="brand-text">
-          <div class="brand-title">Figma Event Studio <span class="meta-pill">v27</span></div>
+          <div class="brand-title">Figma Event Studio <span class="meta-pill">v28</span></div>
         </div>
       </div>
 
@@ -104,14 +104,14 @@
 
             <section class="panel-card">
               <div class="panel-header">
-                <h2>기획서 내용</h2>
-                <span class="header-hint">직접 수정 가능</span>
+                <h2>기획서 · 컨셉 내용</h2>
+                <span class="header-hint">불러오기 후 직접 수정 가능</span>
               </div>
               <textarea
                 id="specTextarea"
                 class="textarea spec-textarea"
-                rows="11"
-                placeholder="피그마 링크를 불러오거나 이벤트 기획서 내용을 직접 붙여넣으세요..."
+                rows="12"
+                placeholder="피그마 링크를 불러오거나 이벤트 기획서·컨셉 내용을 직접 붙여넣으세요..."
               ></textarea>
             </section>
 
@@ -128,52 +128,66 @@
             </details>
           </div>
 
-          <!-- TAB 2: 디자인 설정 -->
+          <!-- TAB 2: 디자인 설정 (레퍼런스 · 디렉팅 · 최종 생성) -->
           <div id="sbPaneDesign" class="sb-pane hidden">
             <section class="panel-card">
               <div class="panel-header">
-                <h2>레이아웃 &amp; 규격</h2>
+                <h2>🎨 스타일 · 컬러 레퍼런스</h2>
+                <a class="guide-pill-link" href="./DESIGN.md" target="_blank" rel="noopener" title="T 다이렉트샵 기획전 디자인 전용 지침 v2.0 (38종 분석)이 AI 생성에 자동 반영됩니다.">
+                  TDS 가이드 v2.0 ↗
+                </a>
               </div>
 
-              <div class="field-group">
-                <label class="field-label">제작 우선순위 (PC · MO 자동 동시 변환)</label>
-                <div class="segmented segmented-2" id="prioritySegment">
-                  <button type="button" class="seg-btn active" data-priority="pc">PC 1920 우선</button>
-                  <button type="button" class="seg-btn" data-priority="mo">MO 720 우선</button>
+              <div id="refDropzone" class="ref-dropzone" tabindex="0">
+                <div id="refEmptyView" class="ref-empty">
+                  <strong>🖼️ 레퍼런스 이미지 드래그 / 클릭 / Cmd+V</strong>
+                  <span>무드와 컬러 팔레트를 자동 추출해 반영합니다.</span>
                 </div>
+                <div id="refPreviewView" class="ref-preview hidden">
+                  <img id="refThumbImg" class="ref-thumb" alt="레퍼런스 이미지" />
+                  <div class="ref-preview-meta">
+                    <span class="meta-pill">레퍼런스 반영 ON</span>
+                    <button type="button" id="btnRemoveRef" class="btn btn-ghost btn-xs">삭제</button>
+                  </div>
+                </div>
+                <input id="refFileInput" type="file" accept="image/*" class="hidden" />
               </div>
 
-              <div class="field-group">
-                <label class="field-label">PC 배경 규격 (콘텐츠 1180 고정)</label>
-                <div class="segmented segmented-2" id="widthSegment">
-                  <button type="button" class="seg-btn active" data-mode="pc-full">1920 풀배경</button>
-                  <button type="button" class="seg-btn" data-mode="pc-boxed">1180 박스형</button>
-                </div>
+              <div class="color-ref-head">
+                <span class="field-label">컬러 팔레트</span>
+                <label class="check-chip check-chip-sm" title="체크하면 AI 생성 및 현재 화면에 아래 4개 컬러를 강제 적용합니다.">
+                  <input id="chkLockColorPalette" type="checkbox" />
+                  <span>컬러 고정</span>
+                </label>
               </div>
-            </section>
-
-            <section class="panel-card guide-card">
-              <div class="panel-header">
-                <h2>TDS 디자인 가이드</h2>
-                <label><input type="checkbox" id="guideOn" checked> 적용</label>
+              <div class="color-swatch-grid">
+                <label class="color-slot" title="메인 브랜드 / 버튼 컬러">
+                  <input id="colorPrimary" type="color" value="#3617CE" />
+                  <span>메인</span>
+                </label>
+                <label class="color-slot" title="포인트 / 할인 배지 컬러">
+                  <input id="colorAccent" type="color" value="#FF404E" />
+                  <span>포인트</span>
+                </label>
+                <label class="color-slot" title="섹션 배경 틴트 (TDS BG)">
+                  <input id="colorTint" type="color" value="#F5F5F5" />
+                  <span>배경틴트</span>
+                </label>
+                <label class="color-slot" title="다크 카드 배경 (TDS B60)">
+                  <input id="colorDark" type="color" value="#0F005B" />
+                  <span>다크카드</span>
+                </label>
               </div>
-              <div id="guideBody">
-                <div class="guide-row"><span id="guideName">가이드 불러오는 중…</span>
-                  <button type="button" class="btn btn-secondary btn-sm" id="guidePick">MD 교체</button>
-                  <input hidden type="file" id="guideUpload" accept=".md,text/markdown">
-                  <button type="button" class="btn btn-ghost btn-sm" id="guideReset">기본값</button>
-                </div>
-                <select id="guideCase" aria-label="참고 기획전"></select>
-                <div class="guide-reference"><strong id="guideMatch"></strong><div id="guideTips"></div></div>
-                <label><input id="guideLock" type="checkbox" checked> 기획서 원문·순서 유지</label>
-                <label><input id="guideQA" type="checkbox" checked> 시안 생성 후 문구·금액 대조</label>
-                <small>AI에는 공통 지침과 선택된 사례의 디자인 특징을 전달해요. 로컬 모드는 기본 서식과 사례별 테마를 사용해요. 교체한 MD는 이 탭에서만 유지돼요.</small>
+              <div class="color-ref-actions">
+                <button type="button" id="btnPickColorImg" class="btn btn-ghost btn-xs">이미지에서 추출</button>
+                <button type="button" id="btnApplyColorsNow" class="btn btn-secondary btn-xs">현재 화면에 적용</button>
+                <input id="colorRefFileInput" type="file" accept="image/*" class="hidden" />
               </div>
             </section>
 
             <section class="panel-card">
               <div class="panel-header">
-                <h2>비주얼 무드 &amp; 디렉팅</h2>
+                <h2>비주얼 무드 &amp; 추가 디렉팅</h2>
               </div>
               <div class="chip-list" id="moodChips">
                 <button type="button" class="chip active" data-mood="AI 자유 제안">✨ AI 자유 제안</button>
@@ -185,12 +199,13 @@
                 <button type="button" class="chip" data-mood="페스티벌/세일">페스티벌/세일</button>
               </div>
               <div class="field-group">
-                <input
+                <label class="field-label" for="customPromptInput">추가 디렉팅 내용</label>
+                <textarea
                   id="customPromptInput"
-                  type="text"
-                  class="input"
-                  placeholder="추가 디렉팅 (예: 상단 KV 장바구니에서 혜택이 쏟아지는 연출)"
-                />
+                  class="textarea directing-textarea"
+                  rows="3"
+                  placeholder="예: 삼성 KV처럼 밝은 파스텔 배경에 우측 장바구니에서 할인·동전이 쏟아지는 3D 연출"
+                ></textarea>
               </div>
               <label class="check-chip" title="AI로 텍스트 없는 고화질 3D 키비주얼 이미지를 자동 생성해 합성합니다.">
                 <input id="chkAiImages" type="checkbox" checked />
@@ -215,11 +230,27 @@
               </div>
             </section>
 
-            <details class="panel-accordion" open>
+            <details class="panel-accordion">
               <summary class="panel-accordion-head">
-                <span>TDS 공식 컴포넌트 (GNB · 유의사항 · 스티키)</span>
+                <span>화면 규격 &amp; TDS 공식 컴포넌트</span>
               </summary>
               <div class="panel-accordion-body">
+                <div class="field-group">
+                  <label class="field-label">제작 우선순위 (PC · MO 자동 동시 변환)</label>
+                  <div class="segmented segmented-2" id="prioritySegment">
+                    <button type="button" class="seg-btn active" data-priority="pc">PC 1920 우선</button>
+                    <button type="button" class="seg-btn" data-priority="mo">MO 720 우선</button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">PC 배경 규격 (콘텐츠 1180 고정)</label>
+                  <div class="segmented segmented-2" id="widthSegment">
+                    <button type="button" class="seg-btn active" data-mode="pc-full">1920 풀배경</button>
+                    <button type="button" class="seg-btn" data-mode="pc-boxed">1180 박스형</button>
+                  </div>
+                </div>
+
                 <div class="toggle-chip-row">
                   <label class="check-chip">
                     <input id="chkIncludeGnb" type="checkbox" checked />
@@ -234,7 +265,7 @@
                     <span>Footer</span>
                   </label>
                   <label class="check-chip">
-                    <input id="chkIncludeSticky" type="checkbox" />
+                    <input id="chkIncludeSticky" type="checkbox" checked />
                     <span>스티키 · 플로팅</span>
                   </label>
                 </div>
@@ -242,59 +273,6 @@
                   <button type="button" class="seg-btn active" data-sticky="split">버튼 나눔형</button>
                   <button type="button" class="seg-btn" data-sticky="pill">문구+버튼형</button>
                   <button type="button" class="seg-btn" data-sticky="box">색 버튼형</button>
-                </div>
-              </div>
-            </details>
-
-            <details class="panel-accordion">
-              <summary class="panel-accordion-head">
-                <span>🎨 스타일 · 컬러 레퍼런스</span>
-              </summary>
-              <div class="panel-accordion-body">
-                <div id="refDropzone" class="ref-dropzone" tabindex="0">
-                  <div id="refEmptyView" class="ref-empty">
-                    <strong>🖼️ 레퍼런스 이미지 드래그 / 클릭 / Cmd+V</strong>
-                    <span>무드와 컬러 팔레트를 자동 추출해 반영합니다.</span>
-                  </div>
-                  <div id="refPreviewView" class="ref-preview hidden">
-                    <img id="refThumbImg" class="ref-thumb" alt="레퍼런스 이미지" />
-                    <div class="ref-preview-meta">
-                      <span class="meta-pill">레퍼런스 반영 ON</span>
-                      <button type="button" id="btnRemoveRef" class="btn btn-ghost btn-xs">삭제</button>
-                    </div>
-                  </div>
-                  <input id="refFileInput" type="file" accept="image/*" class="hidden" />
-                </div>
-
-                <div class="color-ref-head">
-                  <span class="field-label">컬러 팔레트</span>
-                  <label class="check-chip check-chip-sm" title="체크하면 AI 생성 및 현재 화면에 아래 4개 컬러를 강제 적용합니다.">
-                    <input id="chkLockColorPalette" type="checkbox" />
-                    <span>컬러 고정</span>
-                  </label>
-                </div>
-                <div class="color-swatch-grid">
-                  <label class="color-slot" title="메인 브랜드 / 버튼 컬러">
-                    <input id="colorPrimary" type="color" value="#3617CE" />
-                    <span>메인</span>
-                  </label>
-                  <label class="color-slot" title="포인트 / 할인 배지 컬러">
-                    <input id="colorAccent" type="color" value="#FF404E" />
-                    <span>포인트</span>
-                  </label>
-                  <label class="color-slot" title="섹션 배경 틴트">
-                    <input id="colorTint" type="color" value="#F6F7FB" />
-                    <span>배경틴트</span>
-                  </label>
-                  <label class="color-slot" title="다크 카드 배경">
-                    <input id="colorDark" type="color" value="#181B2C" />
-                    <span>다크카드</span>
-                  </label>
-                </div>
-                <div class="color-ref-actions">
-                  <button type="button" id="btnPickColorImg" class="btn btn-ghost btn-xs">이미지에서 추출</button>
-                  <button type="button" id="btnApplyColorsNow" class="btn btn-secondary btn-xs">현재 화면에 적용</button>
-                  <input id="colorRefFileInput" type="file" accept="image/*" class="hidden" />
                 </div>
               </div>
             </details>
@@ -435,10 +413,12 @@
           </div>
         </div>
 
-        <!-- Sticky Generate Footer -->
-        <div class="sidebar-footer">
-          <details id="guideReport" aria-live="polite"></details>
-          <button id="btnGenerate" class="btn btn-generate">
+        <!-- Stage-Aware Footer (Tab 1: 다음 단계 / Tab 2: 최종 생성 / Tab 3: 숨김) -->
+        <div id="sidebarFooter" class="sidebar-footer">
+          <button id="btnGoDesignStep" type="button" class="btn btn-next-step">
+            다음: 2. 디자인 설정으로 →
+          </button>
+          <button id="btnGenerate" type="button" class="btn btn-generate hidden">
             <span id="generateBtnText">✨ 기획서대로 화면 생성하기</span>
           </button>
         </div>
@@ -638,6 +618,6 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./app.js?v=27"></script>
+  <script type="module" src="./app.js?v=28"></script>
 </body>
 </html>

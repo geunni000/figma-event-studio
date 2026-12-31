@@ -1,4 +1,3 @@
-import {guardedEdit} from './design-guide.js?v=27';
 /**
  * 브라우저 단독 실행 엔진 v14 (GitHub Pages 정적 배포용)
  * - Figma 와이어프레임 기획서 자동 섹션 언래핑 & 공간 레이아웃 분석 (04-1 콘셉트 + 05 PC 와이어프레임 1:1 추출)
@@ -7,8 +6,8 @@ import {guardedEdit} from './design-guide.js?v=27';
  * - 3단계: module-renderer.js로 픽셀 완벽 조립 (PC 1920/1180 + MO 720 자동 변환)
  */
 
-import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=27';
-import { renderBlueprintToHtml } from './module-renderer.js?v=27';
+import { SAMPLE_SPECS, generateLocalEventPage } from './local-generator-browser.js?v=28';
+import { renderBlueprintToHtml } from './module-renderer.js?v=28';
 
 export const CLIENT_SAMPLE_SPECS = SAMPLE_SPECS;
 
@@ -334,15 +333,15 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
   },
   "theme": {
     "bg": "#FFFFFF",
-    "sectionTint": "#F6F7FB",
-    "sectionSoft": "#F3F6FF",
-    "darkSurface": "#181B2C",
+    "sectionTint": "#F5F5F5",
+    "sectionSoft": "#F2F2F2",
+    "darkSurface": "#0F005B",
     "cardSurface": "#FFFFFF",
     "primary": "#3617CE",
     "accent": "#FF404E",
-    "text": "#111111",
+    "text": "#222222",
     "muted": "#5E5E5E",
-    "border": "#E5E8F0",
+    "border": "#EEEEEE",
     "heroStyle": "banner-card",
     "heroBgGradient": "linear-gradient(135deg, #FFF5F5 0%, #F4F0FF 55%, #EEF6FF 100%)",
     "heroTextColor": "#111111",
@@ -385,12 +384,31 @@ function buildClientBlueprintPrompt(layoutMode = 'pc-full', priority = 'pc') {
    {"type":"faq-accordion","title":"자주 묻는 질문","faqs":[{"q":"주간 특가 모델은 언제 변경되나요?","a":"주간 특가는 매주 운영되며, 대상 모델과 판매 기간은 주간 특가 영역에서 확인할 수 있어요."},{"q":"품절된 상품은 다시 구매할 수 있나요?","a":"재고 소진 모델은 재입고 시점에 따라 재오픈될 수 있어요."},{"q":"다른 혜택과 중복으로 받을 수 있나요?","a":"일부 제휴 프로모션에 따라 중복 여부가 달라질 수 있어요."}]}
 8. bento-benefits | 9. product-receipts | 10. coupon-tickets | 11. event-banner | 12. steps-guide
 
+[TDS DESIGN.md v2.0 핵심 디자인 전용 지침 — PC 상세 38종 실무 분석 기준]
+- **내용 잠금**: 기획서의 제목·본문·기호·띄어쓰기·금액·기간·제품명·조건·유의사항·버튼명·개수·순서를 보존하세요. 임의로 요약·교정하거나 없는 배지·CTA·섹션을 지어내지 마세요.
+- **제작 메모 분리**: 기획서의 페이지 번호, 빨간 주석, 화살표, 링크 주소, 동작 설명은 제작 지시로만 처리하고 화면 노출 문구에 넣지 마세요.
+- **유형별 시작 팔레트 (배경 / 제목 / 포인트)** — 레퍼런스가 없을 때 기획서 성격에 가장 가까운 유형을 선택하세요:
+  · 신제품·사전예약: #F6F6F8 / #151518 / #3617CE (상단 모델명 + 하단 기기 실루엣)
+  · 금액·요금제: #2446D8 / #FFFFFF / #DEFF62 (강조색은 핵심 금액에 집중)
+  · 사은품·결합: #F5FBD9 / #20291C / #12633D (대표 사은품 강조 + 선택 조건 인접 배치)
+  · 시즌·타깃: #8F2019 / #FFF8ED / #FFD577 (날짜·장소·상황 무드 연출)
+  · 참여·추첨: #3522AD / #FFFFFF / #FFE169 (행동 유도 장치 중심)
+  · AI·서비스: #EFF3FF / #161D39 / #3649BF (심벌 + 기능 소품)
+  · 카드·다상품 비교: #F4F5F8 / #181A20 / #3617CE (카드 크기·기준선·할인 열 통일)
+- **KV 한 장면 완성 & 본문 연속성**: 캠페인당 재질 1계열 통일, 바닥에 닿는 자연스러운 그림자(모든 오브젝트에 동일 드롭섀도 복제 금지), 한글·금액·버튼은 생성 이미지에 절대 넣지 말고 편집 레이어에 배치하세요. KV 특징 2가지를 본문까지 이어가되 표·유의사항에서는 배경 질감을 걷어내세요.
+- **공식 TDS 디자인시스템 V2.0 컬러 토큰** (기획전 캠페인 컬러는 각 기획전 콘셉트·레퍼런스에 따라 자유롭게 변주하되, 기본 UI·텍스트·구분선·중립 CTA는 공식 라이브러리 토큰을 사용):
+  · Primary: TB #3617CE (브랜드 메인/CTA), TR #FF404E (브랜드 레드/포인트)
+  · Secondary: P60 #7F6BE1, P50 #A196DA
+  · Third: B100 #007EFF (Link), B80 #002886, B60 #0F005B, B40 #434159, R80 #F5202F (Error), R70 #F86253
+  · Gray Scale: G100 #000000 (강조 타이틀), G90 #222222 (본문 기본), G80 #4A4A4A (서브), G60 #5E5E5E (보조·유의사항), G50 #888888, G40 #9E9E9E, G20 #CCCCCC (라인), G10 #EEEEEE (연한 라인), G00 #FFFFFF (배경), BG #F5F5F5 / #F2F2F2 (회색면)
+  · 본문 대비 4.5:1 이상 유지.
+
 [절대 준수 규칙]
 1. 기획서의 **모든 섹션을 순서대로 빠짐없이 1:1**로 출력하세요! (예: 8개 섹션 기획서 = hero 1개 + sections 7개. 단 1개도 누락·병합 금지!)
 2. 기획서에 없는 D-Day 바·띠배너·구매 절차 가이드는 절대 지어내지 마세요 (lineBanner: null, showCountdown: false).
 3. 각 섹션의 [레이아웃 구조]에 명시된 모듈 타입을 그대로 쓰세요. KV가 배너 형태면 heroStyle은 반드시 "banner-card"로 하세요.
 4. [디자이너 추가 디렉팅]에 KV 이미지 연출 요청(예: 장바구니에서 혜택이 쏟아지는 연출)이 있으면 반드시 영문으로 상세하게 imagePrompts.kv에 반영하세요!
-5. 레퍼런스 이미지가 첨부되면 그 색감·배경 명암·포인트 컬러·3D 질감을 theme와 imagePrompts.kv에 최우선 반영하세요.
+5. 레퍼런스 이미지가 첨부되면 그 색감·배경 명암·포인트 컬러·3D 질감을 theme와 imagePrompts.kv에 최우선 반영하세요. (단, 원본 기획서 문구/구조와 충돌하면 기획서를 우선합니다.)
 6. 우선순위: ${priority === 'mo' ? 'MO 720 우선' : 'PC 1920 우선'} / PC 배경: ${layoutMode === 'pc-boxed' ? '1180 박스형' : '1920 풀배경'}.`;
 }
 
@@ -648,7 +666,6 @@ export function buildSamsungKvCompositionHint(kvPlacement = 'bg-seamless', kvTex
 }
 
 export async function callAiClientDirect({
-  guide = null,
   provider,
   apiKey,
   model,
@@ -676,7 +693,7 @@ export async function callAiClientDirect({
 }) {
   if (provider === 'local' || !apiKey) {
     return generateLocalClientPage({
-      guide, colorPalette, specText,
+      specText,
       mood,
       customPrompt: instruction || customPrompt,
       canvasWidth,
@@ -686,7 +703,7 @@ export async function callAiClientDirect({
     });
   }
 
-  const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority) + (guide?.prompt || '');
+  const systemPrompt = buildClientBlueprintPrompt(layoutMode, priority);
   const colorPromptNotice = colorPalette
     ? `[필수 컬러 레퍼런스 팔레트 — 반드시 이 HEX 사용!]\n- primary(메인): ${colorPalette.primary}\n- accent(포인트): ${colorPalette.accent}\n- sectionTint(배경틴트): ${colorPalette.tint}\n- darkSurface(다크카드): ${colorPalette.dark}\n- heroBgGradient와 imagePrompts.kv에도 위 컬러 톤을 중심 색상으로 반드시 반영하세요.\n`
     : '';
@@ -802,15 +819,7 @@ export async function callAiClientDirect({
     text = d.content?.map((c) => c.text || '').join('') || '';
   }
 
-  const candidate = extractJson(text);
-  const blueprint = guide?.lock && instruction && currentBlueprint
-    ? guardedEdit(currentBlueprint,candidate,targetSection) : candidate;
-  if(guide && blueprint)blueprint.preserveCopy=Boolean(guide.lock);
-  if (guide?.lock && !instruction) {
-    const count = (specText.match(/^## +\[섹션 +\d+\]/gm)||[]).length;
-    const got = 1 + (blueprint.sections?.length||0) + (blueprint.lineBanner?1:0);
-    if(count && got!==count)throw Error('섹션 수가 달라 적용을 중단했어요. 기획서 '+count+'개 / AI '+got+'개. 다시 생성해 주세요.');
-  }
+  const blueprint = extractJson(text);
 
   // 컬러 레퍼런스 팔레트가 고정되어 있으면 theme에 강제 적용 (AI가 임의 컬러로 이탈하지 않게 보장!)
   if (colorPalette && blueprint) {
@@ -848,7 +857,7 @@ export async function callAiClientDirect({
     /(이미지|키비주얼|kv|배경|그림|오브제|오브젝트|3d|사진|장바구니|동전|선물|쿠폰|소품|아이템|연출|튀어|쏟아|비주얼|효과|느낌|화려|다시\s*그려|새로\s*뽑)/i.test(
       instruction || ''
     );
-  const wantsNewImg = !instruction || ((!guide?.lock || !targetSection || targetSection.index==='hero') && (hasVisualKeyword || (targetSection?.index==='hero' && kvPromptChanged)));
+  const wantsNewImg = !instruction || hasVisualKeyword || (targetSection?.index === 'hero' && kvPromptChanged);
   if (generateAiImages && (provider === 'gemini' || provider === 'openai') && wantsNewImg) {
     onProgress?.(`2/2단계: ${provider === 'openai' ? 'OpenAI' : 'Gemini'} AI 3D 키비주얼 이미지 렌더링 중...`);
     const hasFeatureModule = (blueprint.sections || []).some(
@@ -862,7 +871,7 @@ export async function callAiClientDirect({
       : '';
     const placementHint = buildSamsungKvCompositionHint(kvPlacement, kvTextAlign);
     const refineVisualHint = instruction && targetSection?.index === 'hero' ? `. Visual request: ${instruction}` : '';
-    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint} ${guide?.kv||''}`;
+    const kvPrompt = `${kvBasePrompt}${customPrompt ? `. Visual direction: ${customPrompt}` : ''}${refineVisualHint}${colorHint}${placementHint}`;
     const kvAspectRatio = kvPlacement === 'card-box' ? '4:3' : '16:9';
 
     const [kvRes, featRes] = await Promise.all([
